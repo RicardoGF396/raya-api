@@ -1,0 +1,479 @@
+# Raya: requerimientos de desarrollo por sprints
+
+> Fuente única de verdad del proyecto. Exportado de "Raya requerimientos de desarrollo por sprints V2" (Dec 18, 2026 · Ricardo González Flores).
+> Si una regla cambia, se actualiza **primero** este documento y después el código.
+
+Especificación para construir Raya con Claude Code, un sprint a la vez, en dos repos: `raya-api` (backend) y `raya-web` (frontend). Se basa en el MVP aprobado, las nóminas reales de la semana del 14 al 20 de diciembre de 2026 y el audio de Normis del 17 de diciembre.
+
+---
+
+## Lo que muestra el Excel actual
+
+Hay un archivo por residente, con una pestaña por obra y una hoja **Resumen** con el total de cada obra. Normis imprime esa hoja y la usan los demás, así que el sistema debe reproducirla. Miguel y Mauricio tienen los archivos más ordenados y sirven de referencia.
+
+### Cómo calculan hoy
+
+- Sueldo diario = sueldo semanal ÷ 5.5.
+- Lunes a viernes valen 1; el sábado vale 0.5; el domingo, 0. Una semana completa suma 5.5 días.
+- Total a pagar = sueldo diario × días trabajados.
+- Gastos, gasolina, apoyos de pasaje, bonos, reposiciones y faltantes se anotan bajo los trabajadores de cada obra y entran en su total.
+- Algunas obras tienen una pestaña aparte de "Extras" con montos fijos por persona.
+- Hay columnas de horas extra, pero esta semana casi no se usaron.
+
+### Casos que el sistema debe aceptar
+
+- Una persona con dos puestos en la misma obra, por ejemplo ayudante y velador, cobra ambos sueldos.
+- Un residente aparece con sueldo en varias de sus obras. Falta confirmar si eso es correcto (ver preguntas abiertas).
+- Dos residentes comparten un archivo.
+
+### Errores encontrados en esta semana
+
+| Archivo | Error | Efecto |
+| --- | --- | --- |
+| José Luis | El resumen suma dos veces las pestañas de Plaza Insurgentes, en las filas "Insurgentes" y "Plaza Insurgentes" | El total se infla unos $167,000 |
+| Pepe y Marco | En Carpinteros, Hangar apunta al total de Casa Sra. Mónica | Se pierden $1,210 de Hangar y Mónica cuenta dos veces: unos $6,400 de más |
+| José Luis y Miguel | Hay trabajadores escritos debajo de la fila de TOTAL | No entran en la suma; hay que confirmar si es intencional |
+| Carpinteros y Hangar | El encabezado dice semana del 7 al 13 de diciembre | Riesgo de confundir semanas |
+| Varios | Los totales tienen centavos sin redondear, por ejemplo $2,127.27 | Hay que definir cómo se arma el sobre |
+
+Estos errores son el mejor argumento para la demo: el sistema los evita por diseño. Conviene confirmarlos con Normis antes de mostrarlos.
+
+**Pedido nuevo del audio:** en el resumen de cada residente debe haber un apartado de **acuerdos**. Son gastos que no son de la obra, como la reparación de una moto, pero que el residente pactó con el ingeniero. El ingeniero los ve y decide si se pagan.
+
+---
+
+## Arquitectura
+
+Son dos repos en Vercel y una base de datos en Supabase. El backend es la única fuente de verdad: el frontend nunca lee ni escribe la base directamente. Es el stack Node + PostgreSQL que piden las empresas, organizado para sumar módulos después.
+
+| | `raya-api` (backend) | `raya-web` (frontend) |
+| --- | --- | --- |
+| Lenguaje | Node 22 y TypeScript | React, Vite y TypeScript |
+| Framework | Express 5 | shadcn/ui, Tailwind, React Router y TanStack Query |
+| Base de datos | PostgreSQL de Supabase, con Prisma ORM y Prisma Migrate | No accede |
+| Validación | Zod en cada ruta | Zod con react-hook-form en los formularios |
+| Sesión | Verifica el JWT de Supabase Auth para administración y el token del link para la captura en obra | Normis inicia sesión con Supabase Auth; encargados y residentes entran con su link |
+| Pantallas | — | Administración en computadora y captura en obra en celular |
+| Firmas | Las guarda en Supabase Storage y entrega URLs firmadas para verlas | Las captura con signature_pad |
+| Documentación | OpenAPI generado desde los esquemas de Zod, con Swagger UI | Tipos generados con openapi-typescript |
+| Pruebas | Vitest y Supertest | Vitest y Playwright |
+| Errores y logs | Manejador central de errores y pino | Mensajes claros en pantalla |
+| Despliegue | Vercel, con Express como Vercel Function | Vercel |
+
+### Estructura de `raya-api`
+
+```
+prisma/
+  schema.prisma
+  migrations/
+  seed.ts
+src/
+  app.ts              Express app
+  server.ts           local entry point
+  config/             env vars validated with Zod
+  db/                 Prisma client
+  core/               auth, errors, audit log, validation, storage
+  modules/
+    staff/            routes, controller, service, repository, schemas
+    attendance/
+    check-in/         on-site capture with signatures
+    payroll/          includes domain/, the pure calculation
+    expenses/
+    reports/
+    imports/
+tests/
+```
+
+Cada módulo sigue la misma forma: ruta → controlador → servicio → repositorio. Un módulo futuro, como reportes de obra o inventario, es otra carpeta en `modules/` que reutiliza `core/`.
+
+### Notas de Vercel y Supabase
+
+- La API se conecta por el pooler de Supabase en modo transacción (puerto 6543) con `pgbouncer=true` en `DATABASE_URL`; las migraciones usan una `DIRECT_URL` al puerto 5432, porque cada función serverless abre sus propias conexiones.
+- Las firmas pasan por la API: pesan pocos KB, muy por debajo del límite de tamaño de las peticiones de Vercel.
+- RLS queda activado y sin políticas públicas: la llave pública de Supabase no puede leer datos. Solo la API entra, con su conexión privada.
+- Si un día se pasa a AWS, Express corre en Lambda o en un contenedor, y la base se mueve a RDS con `pg_dump`.
+
+### Captura en obra
+
+Encargados y residentes registran la asistencia desde su celular, con firma de entrada y de salida, como en la libreta. No se guarda ninguna foto. Si no hay señal, se usa la hoja de papel como respaldo.
+
+1. Normis crea un link por persona: el del encargado da acceso a su obra; el del residente, a todas las suyas.
+2. El link abre la captura del día sin contraseña. No muestra sueldos ni otras obras, y Normis puede desactivarlo en cualquier momento.
+3. Al llegar, se elige a la persona, firma en la pantalla y queda la hora de entrada.
+4. Al salir, firma otra vez y queda la hora de salida.
+5. Si llega alguien que no está en la lista, se agrega buscándolo por nombre y Normis lo revisa.
+6. Cada firma guarda quién capturó, desde qué link, la hora del servidor y el dispositivo.
+
+Las firmas se guardan como imágenes PNG de pocos KB en el bucket privado `signatures`. Los días que se registren en papel, Normis los captura a mano y quedan con `source = paper`.
+
+**Datos reales:** el Excel tiene nombres y teléfonos. Nunca se suben a ningún repo; las pruebas y la demo usan datos ficticios del script de semilla.
+
+---
+
+## Idioma del código
+
+Todo el código va en inglés: nombres de tablas, columnas, valores de enums, rutas, variables, funciones, archivos, carpetas, pruebas, comentarios y commits. Solo los textos que ve el usuario van en español, y viven en `src/i18n/es-MX.json` del frontend y en los mensajes de error de la API.
+
+| Término del negocio | Nombre en el código |
+| --- | --- |
+| Obra | `site` |
+| Residente | `supervisor` |
+| Encargado | `foreman` |
+| Trabajador | `worker` |
+| Línea de pago (un puesto pagado) | `pay_line` |
+| Sueldo semanal | `weekly_wage` |
+| Semana | `week` |
+| Asistencia | `attendance` |
+| Firma de entrada o salida | `punch` (`in`, `out`) |
+| Link de captura | `access_link` |
+| Movimiento entre obras | `transfer` |
+| Concepto por persona (apoyo, bono, reposición, faltante, extra) | `pay_item` (`transport_allowance`, `bonus`, `back_pay`, `shortage`, `extra`) |
+| Ajuste de una semana a otra | `adjustment` |
+| Gasto | `expense` |
+| Folio del gasto | `reference_number` |
+| Acuerdo con el ingeniero | `agreement` |
+| Cierre de semana | `week_closure` |
+| Historial | `audit_log` |
+| Resumen por residente | `supervisor_summary` |
+| Sobre | `pay_envelope` |
+| Corte | `cutoff` |
+
+Los montos llevan el sufijo `_cents` y son enteros. Los identificadores de reglas usan el prefijo BR (business rule), por ejemplo `BR-02`, para citarlos en pruebas y comentarios.
+
+---
+
+## Reglas de negocio
+
+Cada regla tiene un identificador para citarla en el código y las pruebas. Las marcadas *(supuesto)* se cambian si Normis responde otra cosa.
+
+| ID | Regla |
+| --- | --- |
+| BR-01 | La semana va de lunes a domingo. Lunes a viernes valen 1, sábado 0.5 y domingo 0. |
+| BR-02 | Sueldo diario = sueldo semanal ÷ 5.5. Pago = sueldo diario × días trabajados + extras + conceptos. |
+| BR-03 | Cada día se marca como 1, 0.5 o 0. Una persona no puede pasar de 1 en un mismo día y puesto, aunque esté en dos obras. |
+| BR-04 | Una persona se registra una sola vez. Puede tener varios puestos pagados (líneas de pago); cada línea tiene su sueldo. |
+| BR-05 | Si una persona cambia de obra, conserva su sueldo y su línea de pago. Cada día se carga a la obra donde estuvo. |
+| BR-06 | El sueldo solo cambia con registro de quién lo autorizó, la fecha y la semana desde la que aplica. Sin eso se usa el anterior. |
+| BR-07 | Corte el viernes a las 12:00. Lo que llegue después se registra en la semana siguiente y queda marcado como tardío. |
+| BR-08 | Al cierre el sábado se da por trabajado. Si el lunes se confirma una falta, se descuentan 0.5 días en la semana siguiente como ajuste. |
+| BR-09 | Una semana cerrada no se edita. Las correcciones entran como ajustes en la siguiente. |
+| BR-10 | Conceptos por persona: apoyo de pasaje, bono, reposición, faltante (resta) y extra. Llevan monto, obra y motivo. |
+| BR-11 | Gastos de obra: material, herramienta, pipa de agua, limpieza, gasolina, flete, reparación u otro. Cada gasto recibe un folio consecutivo que se escribe en el ticket de papel. No se guarda foto. |
+| BR-12 | Forma de pago de un gasto: reembolso en efectivo, vale de gasolina en efectivo o pagado por la empresa. |
+| BR-13 | Costo de la obra = nómina de sus días + conceptos + gastos. Efectivo = nómina + conceptos + gastos en efectivo. |
+| BR-14 | Los acuerdos (gastos ajenos a la obra pactados con el ingeniero) no suman a ninguna obra. Se muestran aparte en el resumen del residente como pendientes, autorizados o rechazados; solo los autorizados se pagan. |
+| BR-15 | Todo se guarda en centavos. El sobre se redondea al peso más cercano *(supuesto)*. |
+| BR-16 | Toda alta, cambio o borrado guarda quién, cuándo, valor anterior, valor nuevo y motivo. |
+| BR-17 | En obras con captura en celular, un día cuenta con firma de entrada y de salida. Si la jornada dura menos de 5 horas, se propone medio día *(supuesto)*. |
+| BR-18 | Un día con entrada y sin salida queda pendiente; Normis lo resuelve antes del cierre. |
+| BR-19 | Si Normis corrige un día firmado, se conserva la firma original y el motivo queda en el historial. |
+| BR-20 | En obras que siguen en papel, la asistencia se captura como hasta ahora, con los valores por omisión del sprint 3. |
+
+### Ejemplo de referencia para las pruebas
+
+Juan gana $2,400 por semana; su día vale $436.36. Trabaja el lunes en la obra 1 y de martes a sábado en la obra 2.
+
+| Concepto | Días | Monto |
+| --- | --- | --- |
+| Costo para la obra 1 | 1 | $436.36 |
+| Costo para la obra 2 | 4.5 | $1,963.64 |
+| **Sobre de Juan** | 5.5 | **$2,400.00** |
+
+Si el lunes se confirma que faltó el sábado, su siguiente sobre lleva un descuento de $218.18.
+
+---
+
+## Modelo de datos
+
+Tablas en Postgres, definidas en `raya-api/prisma/schema.prisma` y migradas con Prisma Migrate. Los montos son enteros en centavos; los días, decimales con un dígito.
+
+| Tabla | Campos principales | Notas |
+| --- | --- | --- |
+| `supervisors` | id, name, active | Un archivo puede tener dos residentes |
+| `sites` | id, name, address, supervisor_id, signature_capture, active | `signature_capture` indica si la obra usa captura en celular |
+| `workers` | id, full_name, alias, active, contract_received | Búsqueda sin acentos ni mayúsculas |
+| `pay_lines` | id, worker_id, position, home_site_id, active | Una por puesto pagado (BR-04) |
+| `weekly_wages` | id, pay_line_id, amount_cents, effective_week_id, authorized_by, authorized_at, reason | Nunca se edita: se agrega uno nuevo (BR-06) |
+| `weeks` | id, starts_on, cutoff_at, status (`open`, `closed`) | Una fila por semana |
+| `attendance` | id, week_id, pay_line_id, date, site_id, value, overtime_hours, overtime_cents, source (`signature`, `manual`, `paper`) | Única por línea, fecha y obra |
+| `access_links` | id, holder_name, role (`foreman`, `supervisor`), token_hash, active, last_used_at | Un link por persona; el token no se guarda en claro |
+| `access_link_sites` | access_link_id, site_id | Qué obras puede capturar cada link |
+| `punches` | id, pay_line_id, site_id, date, type (`in`, `out`), server_time, signature_path, access_link_id, device | Firmas de entrada y salida (BR-17) |
+| `transfers` | id, pay_line_id, from_site_id, to_site_id, effective_date, reason | Mueve los días siguientes |
+| `pay_items` | id, week_id, pay_line_id, site_id, type, amount_cents, reason | BR-10; `shortage` en negativo |
+| `expenses` | id, week_id, site_id, reference_number, category, description, amount_cents, paid_by, payment_method, status, is_late | Folio único y consecutivo (BR-11) |
+| `agreements` | id, week_id, supervisor_id, description, amount_cents, beneficiary, status (`pending`, `approved`, `rejected`), decided_by, decided_at | BR-14 |
+| `adjustments` | id, pay_line_id, site_id, source_week_id, target_week_id, days, amount_cents, reason | BR-08 y BR-09 |
+| `week_closures` | id, week_id, closed_at, snapshot (jsonb) | Copia fija de todos los montos al cerrar |
+| `audit_log` | id, table_name, record_id, action, before, after, reason, user_id, created_at | Lo escribe el servicio de historial en la misma transacción (BR-16) |
+
+**Valores de enums:** `expense_category` = `material`, `tool`, `water_truck`, `cleaning`, `fuel`, `freight`, `repair`, `other`. `payment_method` = `cash_reimbursement`, `fuel_voucher`, `company_paid`. `expense_status` = `pending`, `reviewed`.
+
+**Vistas** (solo lectura, calculadas en el backend):
+
+- `v_week_matrix`: persona × día por obra, para la pantalla de asistencia.
+- `v_pay_line_totals`: días, sueldo diario, extras, conceptos, ajustes y total por línea de pago.
+- `v_site_totals`: nómina, conceptos, gastos, costo total y efectivo por obra.
+- `v_supervisor_summary`: obras del residente con su total, acuerdos y total general.
+- `v_alerts`: duplicados, personas en dos obras el mismo día, gastos sin revisar, semanas sin captura y días con entrada sin salida.
+
+---
+
+## API del backend
+
+La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, salvo las de captura, que usan el token del link, validan la entrada con Zod y responden `{ data }` o `{ error: { code, message } }`. La documentación queda en `/api/docs`.
+
+| Método y ruta | Qué hace | Regla o sprint |
+| --- | --- | --- |
+| `GET /health` | Revisa que la API y la base respondan | Sprint 0 |
+| `POST /imports/excel` | Lee un .xlsx o .xlsm, detecta residente, obras, personas y sueldos, y devuelve una vista previa con dudas | Sprint 1 |
+| `POST /imports/confirm` | Guarda la importación revisada | Sprint 1 |
+| `GET /workers/search?q=` | Búsqueda por nombre con obra actual, puesto, sueldo y residente | Sprint 2 |
+| `POST /transfers` | Cambia de obra una línea de pago desde una fecha | BR-05 |
+| `POST /weekly-wages` | Registra un sueldo nuevo con su autorización | BR-06 |
+| `POST /weeks/:id/attendance` | Guarda cambios de la matriz por lote | BR-03 |
+| `POST /access-links` | Crea el link de un encargado o residente para ciertas obras | Sprint 3B |
+| `POST /access-links/:id/deactivate` | Desactiva un link | Sprint 3B |
+| `GET /check-in/today` | Con el token del link: obras y lista del día con su estado | Sprint 3B |
+| `POST /check-in/punch-in` | Guarda la firma y la hora de entrada | BR-17 |
+| `POST /check-in/punch-out` | Guarda la firma y la hora de salida, y calcula el día | BR-17 |
+| `GET /check-in/workers/search?q=` | Busca a alguien que no está en la lista; solo nombre y puesto | Sprint 3B |
+| `GET /weeks/:id/payroll` | Devuelve el cálculo completo de la semana | BR-02, BR-13 |
+| `POST /weeks/:id/close` | Valida pendientes, guarda la copia en `week_closures` y bloquea la semana | BR-09 |
+| `POST /weeks/:id/confirm-saturday` | Registra faltas del sábado y crea ajustes | BR-08 |
+| `POST /agreements/:id/decide` | Marca un acuerdo como aprobado o rechazado | BR-14 |
+| `GET /weeks/:id/reports/:type` | Datos listos para cada PDF | Sprint 6 |
+| `GET /weeks/:id/export` | Excel con el formato de la hoja Resumen actual | Sprint 6 |
+
+Además, `sites`, `supervisors`, `workers`, `expenses`, `pay-items` y `agreements` tienen su CRUD: `GET` de lista y detalle, `POST`, `PATCH` y un `DELETE` que marca como inactivo sin borrar. Cada escritura guarda su historial en la misma transacción.
+
+---
+
+## Plan de sprints
+
+Son nueve sprints cortos que suman 35 horas: las 28 cotizadas más 7 del sprint 3B, que no está en la cotización. Cada uno termina con algo que funciona, pruebas en verde y un commit etiquetado.
+
+| Sprint | Entrega | Repo | Horas |
+| --- | --- | --- | --- |
+| 0 | Repos, Supabase, esquema base, acceso y design system | ambos | 2 |
+| 1 | Importación del Excel actual | api | 2 |
+| 2 | Buscador, personal, sueldos y movimientos | ambos | 4 |
+| 3 | Matriz de asistencia semanal | ambos | 3 |
+| 3B | Captura en obra con firma desde el celular | ambos | 7 |
+| 4 | Cálculo, cierre, sábado y ajustes | ambos | 3 |
+| 5 | Gastos con folio, conceptos y acuerdos | ambos | 4 |
+| 6 | Resumen por residente, PDF y exportación | ambos | 2 |
+| 7 | Prueba con la semana real, despliegue y capacitación | ambos | 5 |
+| | Semana de revisión de bugs | ambos | 3 |
+| | **Total** | | **35** |
+
+El orden importa: el sprint 1 carga datos reales y los siguientes se prueban contra ellos. El sprint 3B es la pieza que más va a impresionar a los arquitectos; hay que decidir si se absorbe como inversión o se cotiza como fase 2.
+
+### Sprint 0: base del proyecto (2 h)
+
+**Objetivo:** dos repos que arranquen, se conecten a Supabase y exijan inicio de sesión.
+
+**raya-api**
+- Repo con Node 22, TypeScript, Express 5, ESLint y Prettier.
+- Proyecto de Supabase en plan gratuito, usado solo para Postgres, Auth y Storage, con el bucket privado `signatures`.
+- Esquema completo en Prisma y primera migración, con llaves, restricciones e índices.
+- RLS activado en todas las tablas, sin políticas públicas.
+- `core/`: configuración validada, middleware de sesión, manejador de errores, logger y servicio de historial.
+- `GET /api/v1/health` y Swagger en `/api/docs`.
+- Script de semilla con 3 residentes, 6 obras y 30 trabajadores ficticios.
+- Vitest y Supertest; GitHub Actions corre lint, pruebas y migraciones. Despliegue en Vercel.
+
+**raya-web**
+- Vite, React y TypeScript, con shadcn/ui, Tailwind, React Router, TanStack Query y react-hook-form.
+- Inicio de sesión con Supabase Auth, sin registro público, y un cliente HTTP que manda el token a la API.
+- Tipos generados desde el OpenAPI de la API con openapi-typescript.
+- Esqueleto con menú lateral: Buscar, Asistencia, Gastos, Resumen y Semanas.
+- Formato de dinero `$1,234.56` y de fechas en español de México.
+
+**Listo cuando:** se inicia sesión, se ve el menú y `GET /api/v1/health` responde con el usuario. Sin token, la API responde 401.
+
+### Sprint 1: importación del Excel (2 h)
+
+**Objetivo:** cargar residentes, obras, personas, puestos y sueldos desde los archivos actuales, sin recapturar.
+
+**raya-api**
+- `POST /imports/excel` con SheetJS. Lee .xlsx y .xlsm sin ejecutar macros.
+- Detecta en cada pestaña la fila de encabezados buscando "NOMBRE DEL TRABAJADOR", y la columna de sueldo por su título ("Sueldo", "Sueldo semanal").
+- Ignora la hoja Resumen, las listas de contratos y las filas de gastos.
+- Agrupa la misma persona escrita con distinta forma: sin acentos, sin dobles espacios y en mayúsculas.
+- Devuelve una vista previa con advertencias: persona en varias obras, persona con dos puestos, sueldo distinto entre pestañas, filas debajo del total y encabezado con otra semana.
+- `POST /imports/confirm` guarda todo en una transacción y registra el origen en el historial.
+
+**Listo cuando:** importar los cinco archivos de la semana del 14 al 20 de diciembre de 2026 deja cada obra con su residente, y cada persona una sola vez con sus puestos. Las advertencias incluyen los errores ya conocidos del Excel. Las pruebas usan una copia del Excel con nombres ficticios, nunca el original.
+
+### Sprint 2: personal, sueldos y movimientos (4 h)
+
+**Objetivo:** encontrar a cualquier persona en segundos, saber dónde está y moverla de obra en un paso.
+
+**raya-api**
+- `GET /workers/search`: búsqueda parcial sin acentos con `pg_trgm`; responde en menos de 300 ms con 600 personas.
+- `POST /transfers`: valida que la obra destino esté activa y la fecha dentro de una semana abierta, y reasigna los días siguientes.
+- `POST /weekly-wages`: exige quién autorizó, fecha y semana de inicio; rechaza semanas cerradas.
+- Alerta de posible duplicado al dar de alta a alguien con nombre parecido.
+
+**raya-web**
+- **Buscar:** caja de búsqueda siempre visible con atajo `/`. Cada resultado muestra nombre, puesto, sueldo, obra actual y residente.
+- **Ficha de la persona:** líneas de pago, historial de sueldos y obras por semana.
+- **Mover de obra:** diálogo con obra destino, desde qué día y motivo.
+- **Cambiar sueldo:** diálogo con los datos de autorización obligatorios.
+- **Catálogos:** altas y bajas de obras, residentes y trabajadores.
+
+**Listo cuando:** se busca "juan per" y aparece Juan Pérez con su obra. Al moverlo el martes, la ficha muestra lunes en la obra 1 y martes a sábado en la obra 2. Un sueldo sin autorización no se guarda.
+
+### Sprint 3: matriz de asistencia (3 h)
+
+**Objetivo:** capturar la semana de una obra en menos de un minuto, marcando solo excepciones.
+
+**raya-api**
+- En obras que siguen en papel, al abrir una semana se crean las asistencias por omisión: lunes a viernes en 1, sábado en 0.5 y domingo en 0, en la obra donde está cada línea de pago.
+- `POST /weeks/:id/attendance` guarda cambios por lote y valida BR-03.
+- Después del corte, todo cambio queda marcado como tardío.
+
+**raya-web**
+- **Asistencia:** selector de semana, residente y obra; tabla con persona × día, horas extra, días y total.
+- Cada celda alterna 1, ½ y 0 con un clic o con las teclas 1, 5 y 0. Las excepciones se resaltan.
+- Las personas que llegaron por movimiento muestran sus días en otra obra en gris, sin poder editarlos ahí.
+- En obras con captura en celular, cada celda muestra si tiene firma de entrada y de salida; al pasar el mouse se ven las horas y las firmas.
+- Botón para agregar a alguien que no está en la lista, por búsqueda.
+
+**Listo cuando:** una obra de 40 personas con 3 faltas se captura en menos de un minuto, y nadie puede sumar más de un día entre dos obras.
+
+### Sprint 3B: captura en obra con firma (7 h)
+
+**Objetivo:** que encargados y residentes registren entrada y salida con firma desde su celular, y que la matriz de Normis se llene sola. Este sprint no está en la cotización de $3,500.
+
+**raya-api**
+- Tablas `access_links`, `access_link_sites` y `punches`, y el campo `signature_capture` en `sites`.
+- Tokens de link de 32 bytes aleatorios; en la base solo se guarda su hash. Un middleware valida el token, que esté activo y a qué obras da acceso.
+- Rutas de `/check-in` con límite de peticiones por link.
+- Las firmas llegan como PNG en base64, de 50 KB como máximo, y se guardan en el bucket privado `signatures`.
+- La hora se toma del servidor, no del teléfono.
+- Al registrar la salida se calcula el valor del día (BR-17) y se actualiza `attendance` con `source = signature`.
+- Alertas: entrada sin salida, persona firmada en dos obras el mismo día y link usado fuera de horario *(supuesto: de 6:00 a 21:00)*.
+
+**raya-web**: ruta `/c/:token`, diseñada para celular.
+- Pantalla del día con la obra, o un selector si es residente, y la lista de personas con su estado: sin registro, dentro o salió.
+- Botones grandes. Al tocar a la persona se abre el panel de firma a pantalla completa con signature_pad, con botones Borrar y Guardar.
+- Buscar y agregar a alguien que no está en la lista.
+- Si falla el envío, un mensaje claro y un botón para reintentar. No hay modo sin internet.
+- En administración, pantalla **Links** para crear, copiar, compartir por WhatsApp y desactivar links.
+
+**Listo cuando:** un encargado abre su link en el celular y registra entrada y salida de 10 personas con firma en menos de 5 minutos. La matriz de Normis muestra esos días completos, con horas y firmas. Un link desactivado deja de funcionar de inmediato.
+
+### Sprint 4: cálculo, cierre y ajustes (3 h)
+
+**Objetivo:** que la nómina se calcule sola y la semana se cierre sin perder correcciones.
+
+**raya-api**
+- `src/modules/payroll/domain/`: funciones puras, en centavos, para sueldo diario, pago por línea, costo por obra, efectivo y redondeo del sobre.
+- Pruebas de cada regla, incluido el ejemplo de Juan, el sábado faltado, dos puestos y una semana con sueldo nuevo.
+- `GET /weeks/:id/payroll` arma el resultado completo a partir de las vistas.
+- `POST /weeks/:id/close`: avisa si hay gastos sin revisar, obras sin captura o acuerdos sin decidir. Cerrar con pendientes exige confirmación y queda registrado.
+- `POST /weeks/:id/confirm-saturday` crea los ajustes en la semana siguiente.
+
+**raya-web**
+- **Semanas:** estado de cada semana, total de nómina, botón de cierre con lista de pendientes.
+- Etiqueta **Preliminar** o **Cerrada** visible en todas las pantallas de la semana.
+- Lista del lunes para confirmar el sábado anterior.
+
+**Listo cuando:** las pruebas del dominio pasan, una semana cerrada no acepta cambios y un sábado faltado aparece como descuento en la semana siguiente.
+
+### Sprint 5: gastos, conceptos y acuerdos (4 h)
+
+**Objetivo:** que nada se quede fuera del total de la obra ni del efectivo.
+
+**raya-api**
+- Validaciones de gastos: monto mayor a cero, obra activa, categoría y forma de pago obligatorias.
+- Folio consecutivo con formato `G-0001`, generado por una secuencia de Postgres; nunca se reutiliza.
+- `POST /agreements/:id/decide` guarda quién decidió y cuándo.
+- Las vistas `v_site_totals` y `v_supervisor_summary` incluyen gastos revisados, conceptos y acuerdos aprobados.
+
+**raya-web**
+- **Gastos:** captura rápida con obra, categoría, monto, quién pagó, forma de pago y motivo. Al guardar, muestra el folio en grande para escribirlo en el ticket.
+- Lista por semana con filtros por residente, obra y estado, búsqueda por folio y botón para marcar como revisado.
+- **Conceptos por persona** desde la matriz: apoyo de pasaje, bono, reposición, faltante y extra.
+- **Acuerdos:** alta por residente con descripción, monto y beneficiario; estado pendiente, autorizado o rechazado.
+
+**Listo cuando:** cada gasto tiene un folio único; uno pagado por la empresa suma al costo pero no al efectivo; uno registrado después del corte cae en la semana siguiente; un acuerdo rechazado no se paga y sigue visible.
+
+### Sprint 6: resumen, PDF y exportación (2 h)
+
+**Objetivo:** que salga la hoja Resumen que Normis ya imprime, más los PDF para pagar.
+
+**raya-api**
+- `GET /weeks/:id/reports/:type` con los datos de cada PDF ya calculados.
+- `GET /weeks/:id/export`: un Excel con una hoja Resumen por residente, igual al formato actual, y una pestaña por obra.
+
+**raya-web**: los PDF en tamaño carta, con semana, fecha y hora de generación y la marca Preliminar o Cerrada.
+
+| PDF | Contenido |
+| --- | --- |
+| Resumen por residente | Número, obra y total, como la hoja actual; después los acuerdos con su estado y el total general |
+| Nómina por obra | Persona, puesto, días por día de la semana, sueldo, conceptos, gastos y total, como las pestañas actuales |
+| Lista de sobres | Persona, obra al cierre, monto redondeado y efectivo total a retirar |
+| Asistencia para el residente | Días, movimientos, horas de entrada y salida y firmas, sin sueldos |
+
+**Listo cuando:** el resumen de un residente se parece a la hoja actual lo suficiente para que Normis lo acepte, y el total de sobres más gastos en efectivo coincide con el efectivo a retirar.
+
+### Sprint 7: prueba real y despliegue (5 h)
+
+**Objetivo:** demostrar que el sistema da los mismos números que el Excel, o explica cada diferencia.
+
+- Capturar en el sistema la semana del 14 al 20 de diciembre y comparar contra los cinco archivos, obra por obra.
+- Documentar cada diferencia: error del Excel, error del sistema o regla pendiente.
+- Desplegar `raya-api` y `raya-web` en Vercel, con migraciones aplicadas a Supabase, dominio de Vercel y contraseña fuerte.
+- Respaldo: exportación semanal a Excel y, con nómina real, plan Pro con copias diarias.
+- Capacitación de una hora con Normis, 15 minutos con los encargados y residentes de las obras piloto, y una guía de una página.
+
+**Listo cuando:** Normis captura una semana sola y los totales coinciden con su Excel.
+
+### Semana de bugs (3 h)
+
+Siete días desde la entrega. Se corrige lo que no funcione como dice este documento. Los errores de cálculo se corrigen aunque se pase de las 3 horas. Las funciones nuevas se cotizan aparte.
+
+---
+
+## Preguntas abiertas para Normis
+
+Las tres primeras cambian el cálculo; conviene cerrarlas antes del sprint 4.
+
+| Pregunta | Supuesto mientras tanto |
+| --- | --- |
+| Un residente aparece con sueldo en varias obras. ¿Cobra en cada una o se reparte? | Cada aparición es una línea de pago y se paga |
+| ¿El sobre lleva centavos o se redondea? | Al peso más cercano |
+| ¿Qué son las pestañas de "Extras" y cómo se calculan sus montos? | Montos fijos capturados a mano como concepto "extra" |
+| ¿Cómo se pagan las horas extra? | Se captura el monto a mano |
+| ¿Cuántas horas de jornada cuentan como medio día? | Menos de 5 horas |
+| ¿Con qué obras se empieza la captura en celular? | Dos obras piloto |
+| ¿La empresa avisará a los trabajadores que su firma se guarda en el sistema? | Sí, con un aviso de privacidad sencillo |
+| ¿El ingeniero necesita ver los tickets desde el sistema? | No; el ticket en papel se guarda con su folio |
+| ¿Los trabajadores escritos debajo del TOTAL se pagan? | No se pagan; se marcan como advertencia |
+| ¿Los reembolsos van en el mismo sobre que el sueldo? | En un sobre aparte |
+| ¿Además del resumen por residente, se usa un resumen general de todos? | Sí, con el total por residente |
+| ¿Quiénes son los dos residentes que comparten archivo? | Pepe y Marco |
+| ¿Los errores del resumen de José Luis y de Carpinteros ya se habían corregido? | No; se muestran en la demo con su permiso |
+
+**Material que falta:** una foto de cómo queda impresa la hoja Resumen, para copiar su formato.
+
+---
+
+## Cómo trabajar con Claude Code
+
+Cada repo lleva un `CLAUDE.md` corto, escrito en inglés, que apunta a este documento.
+
+### Por cada sprint
+
+1. Abre Claude Code en el repo y pídele: "Planea el sprint N según `docs/spec.md`. No escribas código todavía."
+2. Revisa el plan y corrige lo que no te convenza.
+3. Pídele que lo construya y que corra las pruebas al final.
+4. Comprueba tú mismo el criterio "Listo cuando" del sprint.
+5. Haz commit con la etiqueta `sprint-N` antes de pasar al siguiente.
+
+En los sprints que tocan ambos repos, termina primero `raya-api`, revisa que el OpenAPI esté al día, regenera los tipos en `raya-web` y después sigue con la interfaz.
+
+Si una regla cambia con las respuestas de Normis, actualiza primero este documento y después pide el cambio en el código.

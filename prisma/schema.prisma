@@ -1,0 +1,446 @@
+// Raya data model. See docs/spec.md ("Modelo de datos").
+// Money is always an integer number of cents (BR-15). Day values are decimals with one digit (BR-01).
+// Table and column names are snake_case in the database; the code uses English only.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------- enums
+
+enum WeekStatus {
+  open
+  closed
+
+  @@map("week_status")
+}
+
+enum AttendanceSource {
+  signature
+  manual
+  paper
+
+  @@map("attendance_source")
+}
+
+enum AccessLinkRole {
+  foreman
+  supervisor
+
+  @@map("access_link_role")
+}
+
+enum PunchType {
+  in
+  out
+
+  @@map("punch_type")
+}
+
+enum PayItemType {
+  transport_allowance
+  bonus
+  back_pay
+  shortage
+  extra
+
+  @@map("pay_item_type")
+}
+
+enum ExpenseCategory {
+  material
+  tool
+  water_truck
+  cleaning
+  fuel
+  freight
+  repair
+  other
+
+  @@map("expense_category")
+}
+
+enum PaymentMethod {
+  cash_reimbursement
+  fuel_voucher
+  company_paid
+
+  @@map("payment_method")
+}
+
+enum ExpenseStatus {
+  pending
+  reviewed
+
+  @@map("expense_status")
+}
+
+enum AgreementStatus {
+  pending
+  approved
+  rejected
+
+  @@map("agreement_status")
+}
+
+enum AuditAction {
+  create
+  update
+  delete
+
+  @@map("audit_action")
+}
+
+// ---------------------------------------------------------------- people and sites
+
+model Supervisor {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sites      Site[]
+  agreements Agreement[]
+
+  @@index([active])
+  @@map("supervisors")
+}
+
+model Site {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String
+  address          String?
+  supervisorId     String?  @map("supervisor_id") @db.Uuid
+  /// Whether this site captures attendance with signatures on a phone (sprint 3B).
+  signatureCapture Boolean  @default(false) @map("signature_capture")
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  supervisor      Supervisor?      @relation(fields: [supervisorId], references: [id], onDelete: SetNull)
+  payLines        PayLine[]
+  attendance      Attendance[]
+  punches         Punch[]
+  transfersFrom   Transfer[]       @relation("transfer_from_site")
+  transfersTo     Transfer[]       @relation("transfer_to_site")
+  payItems        PayItem[]
+  expenses        Expense[]
+  adjustments     Adjustment[]
+  accessLinkSites AccessLinkSite[]
+
+  @@unique([name])
+  @@index([supervisorId])
+  @@index([active])
+  @@map("sites")
+}
+
+model Worker {
+  id               String   @id @default(uuid()) @db.Uuid
+  fullName         String   @map("full_name")
+  alias            String?
+  active           Boolean  @default(true)
+  contractReceived Boolean  @default(false) @map("contract_received")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  payLines PayLine[]
+
+  @@index([active])
+  @@map("workers")
+}
+
+/// One paid position (BR-04). A worker may hold several.
+model PayLine {
+  id         String   @id @default(uuid()) @db.Uuid
+  workerId   String   @map("worker_id") @db.Uuid
+  position   String
+  homeSiteId String?  @map("home_site_id") @db.Uuid
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  worker      Worker       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  homeSite    Site?        @relation(fields: [homeSiteId], references: [id], onDelete: SetNull)
+  weeklyWages WeeklyWage[]
+  attendance  Attendance[]
+  punches     Punch[]
+  transfers   Transfer[]
+  payItems    PayItem[]
+  adjustments Adjustment[]
+
+  @@unique([workerId, position])
+  @@index([homeSiteId])
+  @@index([active])
+  @@map("pay_lines")
+}
+
+/// Append only (BR-06): a change is a new row, never an edit.
+model WeeklyWage {
+  id              String   @id @default(uuid()) @db.Uuid
+  payLineId       String   @map("pay_line_id") @db.Uuid
+  amountCents     Int      @map("amount_cents")
+  effectiveWeekId String   @map("effective_week_id") @db.Uuid
+  authorizedBy    String   @map("authorized_by")
+  authorizedAt    DateTime @map("authorized_at")
+  reason          String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  payLine       PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
+  effectiveWeek Week    @relation(fields: [effectiveWeekId], references: [id], onDelete: Restrict)
+
+  @@unique([payLineId, effectiveWeekId])
+  @@index([payLineId])
+  @@map("weekly_wages")
+}
+
+// ---------------------------------------------------------------- week
+
+model Week {
+  id       String     @id @default(uuid()) @db.Uuid
+  /// Monday of the week (BR-01).
+  startsOn DateTime   @unique @map("starts_on") @db.Date
+  /// Friday 12:00 local time (BR-07).
+  cutoffAt DateTime   @map("cutoff_at")
+  status   WeekStatus @default(open)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  weeklyWages       WeeklyWage[]
+  attendance        Attendance[]
+  payItems          PayItem[]
+  expenses          Expense[]
+  agreements        Agreement[]
+  adjustmentsSource Adjustment[] @relation("adjustment_source_week")
+  adjustmentsTarget Adjustment[] @relation("adjustment_target_week")
+  closure           WeekClosure?
+
+  @@index([status])
+  @@map("weeks")
+}
+
+model Attendance {
+  id             String           @id @default(uuid()) @db.Uuid
+  weekId         String           @map("week_id") @db.Uuid
+  payLineId      String           @map("pay_line_id") @db.Uuid
+  date           DateTime         @db.Date
+  siteId         String           @map("site_id") @db.Uuid
+  /// 1, 0.5 or 0 (BR-03).
+  value          Decimal          @db.Decimal(2, 1)
+  overtimeHours  Decimal?         @map("overtime_hours") @db.Decimal(4, 2)
+  overtimeCents  Int              @default(0) @map("overtime_cents")
+  source         AttendanceSource @default(manual)
+  /// Recorded after the Friday cutoff (BR-07).
+  isLate         Boolean          @default(false) @map("is_late")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  week    Week    @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  payLine PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
+  site    Site    @relation(fields: [siteId], references: [id], onDelete: Restrict)
+
+  @@unique([payLineId, date, siteId])
+  @@index([weekId, siteId])
+  @@index([date])
+  @@map("attendance")
+}
+
+// ---------------------------------------------------------------- on-site capture (sprint 3B)
+
+model AccessLink {
+  id         String         @id @default(uuid()) @db.Uuid
+  holderName String         @map("holder_name")
+  role       AccessLinkRole
+  /// SHA-256 of the 32 byte token. The token itself is shown once and never stored.
+  tokenHash  String         @unique @map("token_hash")
+  active     Boolean        @default(true)
+  lastUsedAt DateTime?      @map("last_used_at")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  updatedAt  DateTime       @updatedAt @map("updated_at")
+
+  sites   AccessLinkSite[]
+  punches Punch[]
+
+  @@index([active])
+  @@map("access_links")
+}
+
+model AccessLinkSite {
+  accessLinkId String @map("access_link_id") @db.Uuid
+  siteId       String @map("site_id") @db.Uuid
+
+  accessLink AccessLink @relation(fields: [accessLinkId], references: [id], onDelete: Cascade)
+  site       Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([accessLinkId, siteId])
+  @@index([siteId])
+  @@map("access_link_sites")
+}
+
+model Punch {
+  id            String    @id @default(uuid()) @db.Uuid
+  payLineId     String    @map("pay_line_id") @db.Uuid
+  siteId        String    @map("site_id") @db.Uuid
+  date          DateTime  @db.Date
+  type          PunchType
+  /// Always the server clock, never the phone (sprint 3B).
+  serverTime    DateTime  @map("server_time")
+  /// Path inside the private `signatures` bucket.
+  signaturePath String    @map("signature_path")
+  accessLinkId  String?   @map("access_link_id") @db.Uuid
+  device        String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  payLine    PayLine     @relation(fields: [payLineId], references: [id], onDelete: Cascade)
+  site       Site        @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  accessLink AccessLink? @relation(fields: [accessLinkId], references: [id], onDelete: SetNull)
+
+  @@unique([payLineId, date, siteId, type])
+  @@index([siteId, date])
+  @@map("punches")
+}
+
+// ---------------------------------------------------------------- money movements
+
+model Transfer {
+  id            String   @id @default(uuid()) @db.Uuid
+  payLineId     String   @map("pay_line_id") @db.Uuid
+  fromSiteId    String?  @map("from_site_id") @db.Uuid
+  toSiteId      String   @map("to_site_id") @db.Uuid
+  effectiveDate DateTime @map("effective_date") @db.Date
+  reason        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  payLine  PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
+  fromSite Site?   @relation("transfer_from_site", fields: [fromSiteId], references: [id], onDelete: SetNull)
+  toSite   Site    @relation("transfer_to_site", fields: [toSiteId], references: [id], onDelete: Restrict)
+
+  @@index([payLineId, effectiveDate])
+  @@map("transfers")
+}
+
+/// Per person concepts (BR-10). `shortage` is stored negative.
+model PayItem {
+  id          String      @id @default(uuid()) @db.Uuid
+  weekId      String      @map("week_id") @db.Uuid
+  payLineId   String      @map("pay_line_id") @db.Uuid
+  siteId      String      @map("site_id") @db.Uuid
+  type        PayItemType
+  amountCents Int         @map("amount_cents")
+  reason      String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  week    Week    @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  payLine PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
+  site    Site    @relation(fields: [siteId], references: [id], onDelete: Restrict)
+
+  @@index([weekId, siteId])
+  @@index([payLineId])
+  @@map("pay_items")
+}
+
+/// Site expenses (BR-11). `reference_number` comes from a Postgres sequence, format G-0001.
+model Expense {
+  id              String          @id @default(uuid()) @db.Uuid
+  weekId          String          @map("week_id") @db.Uuid
+  siteId          String          @map("site_id") @db.Uuid
+  referenceNumber String          @unique @map("reference_number")
+  category        ExpenseCategory
+  description     String?
+  amountCents     Int             @map("amount_cents")
+  paidBy          String          @map("paid_by")
+  paymentMethod   PaymentMethod   @map("payment_method")
+  status          ExpenseStatus   @default(pending)
+  /// Registered after the Friday cutoff (BR-07).
+  isLate          Boolean         @default(false) @map("is_late")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  week Week @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  site Site @relation(fields: [siteId], references: [id], onDelete: Restrict)
+
+  @@index([weekId, siteId])
+  @@index([status])
+  @@map("expenses")
+}
+
+/// Deals with the engineer that belong to no site (BR-14).
+model Agreement {
+  id           String          @id @default(uuid()) @db.Uuid
+  weekId       String          @map("week_id") @db.Uuid
+  supervisorId String          @map("supervisor_id") @db.Uuid
+  description  String
+  amountCents  Int             @map("amount_cents")
+  beneficiary  String?
+  status       AgreementStatus @default(pending)
+  decidedBy    String?         @map("decided_by")
+  decidedAt    DateTime?       @map("decided_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  week       Week       @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  supervisor Supervisor @relation(fields: [supervisorId], references: [id], onDelete: Restrict)
+
+  @@index([weekId, supervisorId])
+  @@index([status])
+  @@map("agreements")
+}
+
+/// Corrections carried into the next week (BR-08, BR-09).
+model Adjustment {
+  id            String   @id @default(uuid()) @db.Uuid
+  payLineId     String   @map("pay_line_id") @db.Uuid
+  siteId        String?  @map("site_id") @db.Uuid
+  sourceWeekId  String   @map("source_week_id") @db.Uuid
+  targetWeekId  String   @map("target_week_id") @db.Uuid
+  days          Decimal? @db.Decimal(3, 1)
+  amountCents   Int      @map("amount_cents")
+  reason        String
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  payLine    PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
+  site       Site?   @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  sourceWeek Week    @relation("adjustment_source_week", fields: [sourceWeekId], references: [id], onDelete: Restrict)
+  targetWeek Week    @relation("adjustment_target_week", fields: [targetWeekId], references: [id], onDelete: Restrict)
+
+  @@index([targetWeekId])
+  @@map("adjustments")
+}
+
+/// Frozen copy of every amount at closing time (BR-09).
+model WeekClosure {
+  id       String   @id @default(uuid()) @db.Uuid
+  weekId   String   @unique @map("week_id") @db.Uuid
+  closedAt DateTime @default(now()) @map("closed_at")
+  closedBy String?  @map("closed_by")
+  snapshot Json     @db.JsonB
+
+  week Week @relation(fields: [weekId], references: [id], onDelete: Cascade)
+
+  @@map("week_closures")
+}
+
+/// Written by the audit service inside the same transaction as the change (BR-16).
+model AuditLog {
+  id        String      @id @default(uuid()) @db.Uuid
+  tableName String      @map("table_name")
+  recordId  String      @map("record_id")
+  action    AuditAction
+  before    Json?       @db.JsonB
+  after     Json?       @db.JsonB
+  reason    String?
+  userId    String?     @map("user_id")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@index([tableName, recordId])
+  @@index([createdAt])
+  @@map("audit_log")
+}
