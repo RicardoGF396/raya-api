@@ -49,7 +49,7 @@ Son dos repos en Vercel y una base de datos en Supabase. El backend es la única
 | | `raya-api` (backend) | `raya-web` (frontend) |
 | --- | --- | --- |
 | Lenguaje | Node 22 y TypeScript | React, Vite y TypeScript |
-| Framework | Express 5 | shadcn/ui, Tailwind, React Router y TanStack Query |
+| Framework | Express 5 | `rgf-ds` (design system propio: shadcn/ui sobre Base UI), Tailwind CSS v4, React Router y TanStack Query |
 | Base de datos | PostgreSQL de Supabase, con Prisma ORM y Prisma Migrate | No accede |
 | Validación | Zod en cada ruta | Zod con react-hook-form en los formularios |
 | Sesión | Verifica el JWT de Supabase Auth para administración y el token del link para la captura en obra | Normis inicia sesión con Supabase Auth; encargados y residentes entran con su link |
@@ -92,6 +92,15 @@ Cada módulo sigue la misma forma: ruta → controlador → servicio → reposit
 - Las firmas pasan por la API: pesan pocos KB, muy por debajo del límite de tamaño de las peticiones de Vercel.
 - RLS queda activado y sin políticas públicas: la llave pública de Supabase no puede leer datos. Solo la API entra, con su conexión privada.
 - Si un día se pasa a AWS, Express corre en Lambda o en un contenedor, y la base se mueve a RDS con `pg_dump`.
+
+### Design system
+
+La interfaz se arma con [`rgf-ds`](https://rgf-design-system.vercel.app), el design system propio
+(componentes shadcn/ui sobre Base UI, con Tailwind CSS v4). Raya no reimplementa componentes que ya
+existen ahí. **Los errores y huecos del design system se corrigen en el design system**
+([`rgf-design-system`](https://github.com/RicardoGF396/rgf-design-system), `packages/ui`) y se
+publican, no se parchean dentro de Raya; cuando un parche local es inevitable, queda marcado con
+`// TODO(rgf-ds):` y anotado en `raya-web/docs/design-system.md`.
 
 ### Captura en obra
 
@@ -284,7 +293,7 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 - Vitest y Supertest; GitHub Actions corre lint, pruebas y migraciones. Despliegue en Vercel.
 
 **raya-web**
-- Vite, React y TypeScript, con shadcn/ui, Tailwind, React Router, TanStack Query y react-hook-form.
+- Vite, React 19 y TypeScript, con `rgf-ds`, Tailwind CSS v4, React Router, TanStack Query y react-hook-form.
 - Inicio de sesión con Supabase Auth, sin registro público, y un cliente HTTP que manda el token a la API.
 - Tipos generados desde el OpenAPI de la API con openapi-typescript.
 - Esqueleto con menú lateral: Buscar, Asistencia, Gastos, Resumen y Semanas.
