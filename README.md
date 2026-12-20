@@ -50,6 +50,20 @@ src/
 tests/
 ```
 
+## Despliegue en Vercel
+
+Vercel detecta Express solo: busca el archivo que importa `express` en `src/app.ts`, que exporta la
+app por omisión, y corre toda la API como una Vercel Function. **No lleva `vercel.json`, ni comando
+de build ni directorio de salida configurados a mano**; si alguno se fuerza, el deploy falla con
+`No entrypoint found in output directory`.
+
+Lo que sí hay que poner en el proyecto de Vercel son las variables de la tabla de arriba, con
+`CORS_ORIGINS` apuntando al dominio de `raya-web`. Las migraciones **no** corren en el build: se
+aplican a propósito desde fuera (`npm run db:deploy`), para que un deploy de preview nunca toque la
+base de producción.
+
+Los archivos de `public/` los sirve el CDN de Vercel, no Express.
+
 ## Datos reales
 
 Los nombres, teléfonos y sueldos reales **nunca** se suben a este repo. Las pruebas y la demo usan
