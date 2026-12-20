@@ -11,3 +11,4 @@ coverage/
 *.xlsm
 *.csv
 /data/
+.env*
