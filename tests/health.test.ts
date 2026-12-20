@@ -41,3 +41,13 @@ describe('error shape', () => {
     expect(typeof response.body.error.message).toBe('string');
   });
 });
+
+describe('GET /', () => {
+  it('points at the API, the docs and the health check', async () => {
+    const response = await request(app).get('/');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.api).toBe('/api/v1');
+    expect(response.body.data.docs).toBe('/api/docs');
+  });
+});

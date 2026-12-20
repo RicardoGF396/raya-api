@@ -26,6 +26,19 @@ export function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(httpLogger);
 
+  // Express answers every route on Vercel, so the landing page lives here rather than in public/.
+  app.get('/', (_req, res) => {
+    res.json({
+      data: {
+        name: 'Raya API',
+        version: '0.1.0',
+        api: API_PREFIX,
+        docs: '/api/docs',
+        health: `${API_PREFIX}/health`,
+      },
+    });
+  });
+
   app.use(API_PREFIX, apiRouter);
 
   const openApiDocument = buildOpenApiDocument();

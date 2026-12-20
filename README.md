@@ -62,8 +62,6 @@ Lo que sí hay que poner en el proyecto de Vercel son las variables de la tabla 
 aplican a propósito desde fuera (`npm run db:deploy`), para que un deploy de preview nunca toque la
 base de producción.
 
-Los archivos de `public/` los sirve el CDN de Vercel, no Express.
-
 Para reproducir el build de Vercel antes de desplegar:
 
 ```bash
@@ -71,8 +69,9 @@ npx vercel@latest build --yes
 ```
 
 Vale la pena: Vercel compila el punto de entrada con sus propios ajustes de TypeScript, más
-estrictos con la interoperabilidad CommonJS que los nuestros. Por eso `src/core/security.ts`
-existe. CI corre ese mismo comando.
+estrictos con la interoperabilidad CommonJS que los nuestros, y `npm run typecheck` no lo detecta.
+Por eso existe `src/core/security.ts`. GitHub Actions no puede correr ese comando (pide un token),
+así que el chequeo real es el build que Vercel hace en cada push y en cada pull request.
 
 ## Datos reales
 
