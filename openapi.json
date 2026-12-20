@@ -127,6 +127,665 @@
           }
         }
       }
+    },
+    "/api/v1/imports/excel": {
+      "post": {
+        "summary": "Vista previa de la importación del Excel",
+        "description": "Sprint 1. Lee los archivos de la semana y devuelve lo que se guardaría, con advertencias. No escribe nada. Los .xlsm se leen como datos: las macros nunca se ejecutan.",
+        "tags": [
+          "imports"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  },
+                  "meta": {
+                    "type": "string",
+                    "description": "JSON con weekStart y el residente de cada archivo."
+                  }
+                },
+                "required": [
+                  "files",
+                  "meta"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Vista previa con advertencias",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "startsOn": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "startsOn",
+                            "label"
+                          ]
+                        },
+                        "supervisors": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "sites": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "supervisorName": {
+                                "type": "string"
+                              },
+                              "sheetCount": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "supervisorName",
+                              "sheetCount"
+                            ]
+                          }
+                        },
+                        "workers": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "workerKey": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "fullName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "positions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "position": {
+                                      "type": "string"
+                                    },
+                                    "siteName": {
+                                      "type": "string"
+                                    },
+                                    "weeklyWageCents": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ],
+                                      "minimum": 0
+                                    },
+                                    "sources": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "file": {
+                                            "type": "string"
+                                          },
+                                          "sheet": {
+                                            "type": "string"
+                                          },
+                                          "row": {
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "file",
+                                          "sheet",
+                                          "row"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "position",
+                                    "siteName",
+                                    "weeklyWageCents",
+                                    "sources"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "workerKey",
+                              "fullName",
+                              "positions"
+                            ]
+                          }
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "files": {
+                              "type": "integer"
+                            },
+                            "sheetsRead": {
+                              "type": "integer"
+                            },
+                            "sheetsSkipped": {
+                              "type": "integer"
+                            },
+                            "sites": {
+                              "type": "integer"
+                            },
+                            "workers": {
+                              "type": "integer"
+                            },
+                            "payLines": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "files",
+                            "sheetsRead",
+                            "sheetsSkipped",
+                            "sites",
+                            "workers",
+                            "payLines"
+                          ]
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "worker_in_multiple_sites",
+                                  "worker_with_multiple_positions",
+                                  "wage_differs_between_sheets",
+                                  "rows_below_total",
+                                  "week_mismatch",
+                                  "wage_column_ambiguous",
+                                  "wage_breaks_br02",
+                                  "sheet_skipped_but_looks_like_payroll",
+                                  "sheet_without_header",
+                                  "malformed_header_label",
+                                  "missing_wage",
+                                  "invalid_day_value",
+                                  "day_total_exceeds_week",
+                                  "no_payroll_found"
+                                ]
+                              },
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "blocking",
+                                  "review"
+                                ]
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "file": {
+                                "type": "string"
+                              },
+                              "sheet": {
+                                "type": "string"
+                              },
+                              "row": {
+                                "type": "integer"
+                              },
+                              "worker": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "severity",
+                              "message"
+                            ]
+                          }
+                        },
+                        "canConfirm": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "supervisors",
+                        "sites",
+                        "workers",
+                        "counts",
+                        "warnings",
+                        "canConfirm"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Los archivos o el acompañamiento no son válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/confirm": {
+      "post": {
+        "summary": "Guarda la importación ya revisada",
+        "description": "Sprint 1. Escribe en una sola transacción lo que la vista previa dejó, y deja el origen en el historial (BR-16). Es idempotente: repetirla no duplica personas, obras ni líneas de pago.",
+        "tags": [
+          "imports"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "preview": {
+                    "type": "object",
+                    "properties": {
+                      "week": {
+                        "type": "object",
+                        "properties": {
+                          "startsOn": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "startsOn",
+                          "label"
+                        ]
+                      },
+                      "supervisors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "sites": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "supervisorName": {
+                              "type": "string"
+                            },
+                            "sheetCount": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "supervisorName",
+                            "sheetCount"
+                          ]
+                        }
+                      },
+                      "workers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "workerKey": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "fullName": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "positions": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "position": {
+                                    "type": "string"
+                                  },
+                                  "siteName": {
+                                    "type": "string"
+                                  },
+                                  "weeklyWageCents": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "minimum": 0
+                                  },
+                                  "sources": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "file": {
+                                          "type": "string"
+                                        },
+                                        "sheet": {
+                                          "type": "string"
+                                        },
+                                        "row": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "file",
+                                        "sheet",
+                                        "row"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "position",
+                                  "siteName",
+                                  "weeklyWageCents",
+                                  "sources"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "workerKey",
+                            "fullName",
+                            "positions"
+                          ]
+                        }
+                      },
+                      "counts": {
+                        "type": "object",
+                        "properties": {
+                          "files": {
+                            "type": "integer"
+                          },
+                          "sheetsRead": {
+                            "type": "integer"
+                          },
+                          "sheetsSkipped": {
+                            "type": "integer"
+                          },
+                          "sites": {
+                            "type": "integer"
+                          },
+                          "workers": {
+                            "type": "integer"
+                          },
+                          "payLines": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "files",
+                          "sheetsRead",
+                          "sheetsSkipped",
+                          "sites",
+                          "workers",
+                          "payLines"
+                        ]
+                      },
+                      "warnings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "enum": [
+                                "worker_in_multiple_sites",
+                                "worker_with_multiple_positions",
+                                "wage_differs_between_sheets",
+                                "rows_below_total",
+                                "week_mismatch",
+                                "wage_column_ambiguous",
+                                "wage_breaks_br02",
+                                "sheet_skipped_but_looks_like_payroll",
+                                "sheet_without_header",
+                                "malformed_header_label",
+                                "missing_wage",
+                                "invalid_day_value",
+                                "day_total_exceeds_week",
+                                "no_payroll_found"
+                              ]
+                            },
+                            "severity": {
+                              "type": "string",
+                              "enum": [
+                                "blocking",
+                                "review"
+                              ]
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "sheet": {
+                              "type": "string"
+                            },
+                            "row": {
+                              "type": "integer"
+                            },
+                            "worker": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "severity",
+                            "message"
+                          ]
+                        }
+                      },
+                      "canConfirm": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "week",
+                      "supervisors",
+                      "sites",
+                      "workers",
+                      "counts",
+                      "warnings",
+                      "canConfirm"
+                    ]
+                  },
+                  "sourceFiles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "preview",
+                  "sourceFiles"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lo que se creó y lo que ya existía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "weekId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "created": {
+                          "type": "object",
+                          "properties": {
+                            "supervisors": {
+                              "type": "integer"
+                            },
+                            "sites": {
+                              "type": "integer"
+                            },
+                            "workers": {
+                              "type": "integer"
+                            },
+                            "payLines": {
+                              "type": "integer"
+                            },
+                            "weeklyWages": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "supervisors",
+                            "sites",
+                            "workers",
+                            "payLines",
+                            "weeklyWages"
+                          ]
+                        },
+                        "reused": {
+                          "type": "object",
+                          "properties": {
+                            "supervisors": {
+                              "type": "integer"
+                            },
+                            "sites": {
+                              "type": "integer"
+                            },
+                            "workers": {
+                              "type": "integer"
+                            },
+                            "payLines": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "supervisors",
+                            "sites",
+                            "workers",
+                            "payLines"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "weekId",
+                        "created",
+                        "reused"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La vista previa trae advertencias que impiden guardar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

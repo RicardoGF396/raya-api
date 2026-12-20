@@ -3,6 +3,7 @@
  * (see docs/spec.md, "Datos reales"): 3 supervisors, 6 sites and 30 workers.
  */
 import { PrismaClient, type AccessLinkRole } from '@prisma/client';
+import { workerKey } from '../src/modules/imports/domain/normalize.js';
 
 const prisma = new PrismaClient();
 
@@ -71,7 +72,11 @@ async function main() {
   for (let i = 0; i < 30; i += 1) {
     const fullName = `${FIRST_NAMES[i % FIRST_NAMES.length]} ${LAST_NAMES[i % LAST_NAMES.length]} ${String(i + 1).padStart(2, '0')}`;
     const worker = await prisma.worker.create({
-      data: { fullName, alias: i % 7 === 0 ? `El ${FIRST_NAMES[i % FIRST_NAMES.length]}` : null },
+      data: {
+        fullName,
+        nameKey: workerKey(fullName),
+        alias: i % 7 === 0 ? `El ${FIRST_NAMES[i % FIRST_NAMES.length]}` : null,
+      },
     });
 
     const site = sites[i % sites.length]!;

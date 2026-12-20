@@ -83,3 +83,24 @@ así que el chequeo real es el build que Vercel hace en cada push y en cada pull
 
 Los nombres, teléfonos y sueldos reales **nunca** se suben a este repo. Las pruebas y la demo usan
 el script de semilla con datos ficticios.
+
+## Importación del Excel (sprint 1)
+
+`POST /api/v1/imports/excel` lee los archivos de la semana y devuelve lo que se guardaría, con
+advertencias; no escribe nada. `POST /api/v1/imports/confirm` guarda la vista previa ya revisada en
+una sola transacción. Los `.xlsm` se leen como datos: las macros nunca se ejecutan.
+
+Dos cosas que el spec no anticipaba y que el código resuelve:
+
+- **La columna de sueldo no se puede buscar por su título.** Cada hoja de los archivos reales trae
+  entre dos y cinco columnas que dicen "Sueldo" (`Sueldo/Unidad`, `Sueldo Diario`, `Sueldo`). Se
+  elige por prioridad — `Sueldo Semanal`, luego `Sueldo`, y como último recurso `Sueldo Diario`
+  multiplicado por 5.5 — y se verifica contra BR-02. Cuando la cuenta no cuadra, se avisa.
+- **Las filas de gastos viven en la misma columna que los nombres.** Una fila solo cuenta como
+  nómina si trae sueldo, días o importe a pagar.
+
+Las advertencias son para revisar, no para rechazar: lo que se guarda es la vista previa tal como
+la deja la persona que la revisa. Solo `no_payroll_found` impide confirmar.
+
+Las pruebas construyen un libro ficticio en memoria (`tests/fixtures/build-workbook.ts`) que
+reproduce esas rarezas con nombres inventados. Los archivos reales nunca entran al repo.

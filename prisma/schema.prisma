@@ -144,6 +144,10 @@ model Site {
 model Worker {
   id               String   @id @default(uuid()) @db.Uuid
   fullName         String   @map("full_name")
+  /// The same person is written many ways in the source files: accents dropped, double spaces,
+  /// upper and lower case. This is `fullName` normalized, and it is what makes a person one
+  /// person (BR-04). Written by the API, never by hand.
+  nameKey          String   @unique @map("name_key")
   alias            String?
   active           Boolean  @default(true)
   contractReceived Boolean  @default(false) @map("contract_received")
