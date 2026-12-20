@@ -35,7 +35,6 @@
     "jose": "^5.9.6",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
-    "swagger-ui-express": "^5.0.1",
     "zod": "^3.24.1",
     "zod-openapi": "^4.1.0"
   },
@@ -44,7 +43,6 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "@types/supertest": "^6.0.2",
-    "@types/swagger-ui-express": "^4.1.7",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
     "prettier": "^3.4.2",

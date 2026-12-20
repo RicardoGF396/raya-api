@@ -68,6 +68,11 @@ Para reproducir el build de Vercel antes de desplegar:
 npx vercel@latest build --yes
 ```
 
+La página de `/api/docs` carga Swagger UI desde un CDN con versión fija y hash de integridad, no
+desde `node_modules`: Vercel solo empaqueta los archivos que el punto de entrada importa, así que
+los estáticos de `swagger-ui-dist` no llegan a la función y `functions.includeFiles` no alcanza a
+la función que construye el preset de Express.
+
 Vale la pena: Vercel compila el punto de entrada con sus propios ajustes de TypeScript, más
 estrictos con la interoperabilidad CommonJS que los nuestros, y `npm run typecheck` no lo detecta.
 Por eso existe `src/core/security.ts`. GitHub Actions no puede correr ese comando (pide un token),

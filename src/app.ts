@@ -1,11 +1,11 @@
 import express from 'express';
 import cors from 'cors';
-import swaggerUi from 'swagger-ui-express';
 import { env, isProduction } from './config/env.js';
 import { helmet } from './core/security.js';
 import { httpLogger } from './core/logger.js';
 import { errorHandler, notFoundHandler } from './core/errors.js';
 import { API_PREFIX, buildOpenApiDocument } from './core/openapi.js';
+import { docsRouter } from './core/docs.js';
 import { apiRouter } from './routes.js';
 
 export function createApp() {
@@ -45,7 +45,7 @@ export function createApp() {
   app.get('/api/openapi.json', (_req, res) => {
     res.json(openApiDocument);
   });
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
+  app.use(docsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
