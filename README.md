@@ -64,6 +64,16 @@ base de producción.
 
 Los archivos de `public/` los sirve el CDN de Vercel, no Express.
 
+Para reproducir el build de Vercel antes de desplegar:
+
+```bash
+npx vercel@latest build --yes
+```
+
+Vale la pena: Vercel compila el punto de entrada con sus propios ajustes de TypeScript, más
+estrictos con la interoperabilidad CommonJS que los nuestros. Por eso `src/core/security.ts`
+existe. CI corre ese mismo comando.
+
 ## Datos reales
 
 Los nombres, teléfonos y sueldos reales **nunca** se suben a este repo. Las pruebas y la demo usan

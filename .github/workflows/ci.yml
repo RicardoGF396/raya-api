@@ -23,6 +23,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Vercel compiles the entrypoint with its own TypeScript settings, stricter about
+      # CommonJS interop than ours. Building it here catches a broken deploy before it ships.
+      - run: npx --yes vercel@latest build --yes
 
   migrations:
     runs-on: ubuntu-latest

@@ -1,8 +1,8 @@
 import express from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { env, isProduction } from './config/env.js';
+import { helmet } from './core/security.js';
 import { httpLogger } from './core/logger.js';
 import { errorHandler, notFoundHandler } from './core/errors.js';
 import { API_PREFIX, buildOpenApiDocument } from './core/openapi.js';
