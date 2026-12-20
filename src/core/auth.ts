@@ -15,10 +15,9 @@ declare module 'express-serve-static-core' {
   }
 }
 
-const jwks = createRemoteJWKSet(new URL(`${env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`));
-const hsSecret = env.SUPABASE_JWT_SECRET
-  ? new TextEncoder().encode(env.SUPABASE_JWT_SECRET)
-  : undefined;
+/// Supabase signs with a rotating key pair; the public keys come from the project's JWKS.
+const jwksUrl = env.SUPABASE_JWKS_URL ?? `${env.SUPABASE_URL}/auth/v1/.well-known/jwks.json`;
+const jwks = createRemoteJWKSet(new URL(jwksUrl));
 
 function bearerToken(req: Request): string | undefined {
   const header = req.header('authorization');
@@ -27,12 +26,7 @@ function bearerToken(req: Request): string | undefined {
   return token.length > 0 ? token : undefined;
 }
 
-/// Supabase projects sign either with the legacy HS256 secret or with a rotating key pair.
 async function verifySupabaseJwt(token: string): Promise<JWTPayload> {
-  if (hsSecret) {
-    const { payload } = await jwtVerify(token, hsSecret);
-    return payload;
-  }
   const { payload } = await jwtVerify(token, jwks);
   return payload;
 }

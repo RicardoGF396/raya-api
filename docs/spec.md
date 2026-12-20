@@ -91,6 +91,7 @@ Cada módulo sigue la misma forma: ruta → controlador → servicio → reposit
 - La API se conecta por el pooler de Supabase en modo transacción (puerto 6543) con `pgbouncer=true` en `DATABASE_URL`; las migraciones usan una `DIRECT_URL` al puerto 5432, porque cada función serverless abre sus propias conexiones.
 - Las firmas pasan por la API: pesan pocos KB, muy por debajo del límite de tamaño de las peticiones de Vercel.
 - RLS queda activado y sin políticas públicas: la llave pública de Supabase no puede leer datos. Solo la API entra, con su conexión privada.
+- Las variables de entorno llevan los nombres que da el panel de Supabase: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y `SUPABASE_JWKS_URL` en el backend; `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en el frontend. La sesión se verifica contra el JWKS del proyecto, que firma con llaves asimétricas.
 - Si un día se pasa a AWS, Express corre en Lambda o en un contenedor, y la base se mueve a RDS con `pg_dump`.
 
 ### Design system

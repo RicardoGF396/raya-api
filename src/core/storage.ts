@@ -1,11 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env } from '../config/env.js';
 
-/// Service role client. It never reaches the browser: only the API holds this key.
+/// Secret-key client. It never reaches the browser: only the API holds this key.
 let client: SupabaseClient | undefined;
 
 export function supabaseAdmin(): SupabaseClient {
-  client ??= createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+  client ??= createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   return client;

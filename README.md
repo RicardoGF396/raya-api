@@ -31,9 +31,10 @@ npm run dev
 | --- | --- |
 | `DATABASE_URL` | Pooler de Supabase en modo transacción (puerto 6543, `pgbouncer=true`) |
 | `DIRECT_URL` | Conexión directa (puerto 5432) que usa Prisma Migrate |
+| | Si la contraseña trae `#`, `@`, `:`, `/` o `?`, hay que escaparla en las dos cadenas |
 | `SUPABASE_URL` | URL del proyecto |
-| `SUPABASE_SERVICE_ROLE_KEY` | Llave privada; solo la usa la API |
-| `SUPABASE_JWT_SECRET` | Opcional. Sin ella, los tokens se verifican contra el JWKS del proyecto |
+| `SUPABASE_SECRET_KEY` | *Secret key* (`sb_secret_…`) de Settings → API Keys. Solo la usa la API |
+| `SUPABASE_JWKS_URL` | Opcional. Por omisión, `SUPABASE_URL` + `/auth/v1/.well-known/jwks.json` |
 | `SIGNATURES_BUCKET` | Bucket privado de firmas (`signatures`) |
 | `CORS_ORIGINS` | Orígenes permitidos, separados por coma |
 

@@ -14,9 +14,12 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   DIRECT_URL: z.string().min(1).optional(),
 
+  // Names match what the Supabase dashboard hands out.
   SUPABASE_URL: z.string().url(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  SUPABASE_JWT_SECRET: z.string().optional(),
+  /// Server-side key (sb_secret_...). Never reaches the browser.
+  SUPABASE_SECRET_KEY: z.string().min(1),
+  /// Defaults to the project's endpoint; the dashboard also gives it verbatim.
+  SUPABASE_JWKS_URL: z.string().url().optional(),
   SIGNATURES_BUCKET: z.string().default('signatures'),
 
   CORS_ORIGINS: z
@@ -48,8 +51,7 @@ function loadEnv(): Env {
 const testDefaults: NodeJS.ProcessEnv = {
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/raya_test',
   SUPABASE_URL: 'https://test.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
-  SUPABASE_JWT_SECRET: 'test-jwt-secret-that-is-long-enough-for-hs256',
+  SUPABASE_SECRET_KEY: 'sb_secret_test',
 };
 
 if (process.env.NODE_ENV === 'test') {
