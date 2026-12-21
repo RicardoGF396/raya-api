@@ -245,12 +245,14 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `POST /weeks` | Abre la semana de una fecha; si ya existe, la devuelve. En obras de papel crea los días por omisión | BR-01, BR-20 |
 | `GET /weeks/:id/attendance?siteId=` | La matriz de una obra: personas, días, extras y los días que pasaron en otra obra | BR-05 |
 | `POST /weeks/:id/attendance` | Guarda cambios de la matriz por lote | BR-03 |
-| `POST /access-links` | Crea el link de un encargado o residente para ciertas obras | Sprint 3B |
+| `GET /access-links` | Lista de links con sus obras y su último uso | Sprint 3B |
+| `POST /access-links` | Crea el link de un encargado o residente para ciertas obras; el link completo se muestra una sola vez | Sprint 3B |
 | `POST /access-links/:id/deactivate` | Desactiva un link | Sprint 3B |
 | `GET /check-in/today` | Con el token del link: obras y lista del día con su estado | Sprint 3B |
 | `POST /check-in/punch-in` | Guarda la firma y la hora de entrada | BR-17 |
 | `POST /check-in/punch-out` | Guarda la firma y la hora de salida, y calcula el día | BR-17 |
 | `GET /check-in/workers/search?q=` | Busca a alguien que no está en la lista; solo nombre y puesto | Sprint 3B |
+| `GET /punches/:id/signature` | URL firmada de 5 minutos para ver una firma desde la matriz | BR-19 |
 | `GET /weeks/:id/payroll` | Devuelve el cálculo completo de la semana | BR-02, BR-13 |
 | `POST /weeks/:id/close` | Valida pendientes, guarda la copia en `week_closures` y bloquea la semana | BR-09 |
 | `POST /weeks/:id/confirm-saturday` | Registra faltas del sábado y crea ajustes | BR-08 |
@@ -376,6 +378,17 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 - En administración, pantalla **Links** para crear, copiar, compartir por WhatsApp y desactivar links.
 - En la matriz de asistencia, cada celda de una obra con captura en celular muestra si tiene firma de entrada y de salida; al pasar el mouse se ven las horas y las firmas. *(Se movió del sprint 3: este sprint es el que produce las firmas.)*
 
+**Decisiones del sprint** *(supuestos mientras Normis no diga otra cosa)*:
+- El límite de peticiones se guarda en Postgres, no en memoria: en Vercel cada instancia tiene la suya. 60 peticiones por minuto por link.
+- El token no se guarda, así que el link se copia solo al crearlo. Si alguien lo pierde, se desactiva y se crea otro.
+- Un link solo puede dar acceso a obras con captura en celular. El de encargado, a una sola obra; el de residente, a una o más.
+- Si una persona firma en dos obras el mismo día y el día pasaría de 1 (BR-03), las firmas se guardan, pero el día no se escribe en la asistencia: la celda queda en conflicto para que Normis la resuelva.
+- El sábado firmado vale como cualquier día: 1 con 5 horas o más, ½ con menos (BR-17). Pregunta abierta para Normis.
+- Quien se agrega desde la búsqueda firma en su propia línea de pago; la matriz lo marca como "agregado en obra" para que Normis lo revise. No se guarda aparte: se deduce de que la obra no es la suya ese día (BR-05).
+- Las alertas (entrada sin salida, dos obras el mismo día, link usado fuera de horario) se calculan al leer y se ven en la matriz. La pantalla general de alertas llega después.
+- Al registrar una salida, si la semana no está abierta, se abre como si Normis la abriera.
+- El token viaja en el encabezado `x-access-token`, nunca en la URL de la API, y la página `/c/:token` no manda referrer.
+
 **Listo cuando:** un encargado abre su link en el celular y registra entrada y salida de 10 personas con firma en menos de 5 minutos. La matriz de Normis muestra esos días completos, con horas y firmas. Un link desactivado deja de funcionar de inmediato.
 
 ### Sprint 4: cálculo, cierre y ajustes (3 h)
@@ -462,6 +475,7 @@ Las tres primeras cambian el cálculo; conviene cerrarlas antes del sprint 4.
 | ¿Qué son las pestañas de "Extras" y cómo se calculan sus montos? | Montos fijos capturados a mano como concepto "extra" |
 | ¿Cómo se pagan las horas extra? | Se captura el monto a mano |
 | ¿Cuántas horas de jornada cuentan como medio día? | Menos de 5 horas |
+| Si alguien firma entrada y salida el sábado con jornada completa, ¿cuenta 1 o ½? | 1, como cualquier día (BR-17) |
 | ¿Con qué obras se empieza la captura en celular? | Dos obras piloto |
 | ¿La empresa avisará a los trabajadores que su firma se guarda en el sistema? | Sí, con un aviso de privacidad sencillo |
 | ¿El ingeniero necesita ver los tickets desde el sistema? | No; el ticket en papel se guarda con su folio |

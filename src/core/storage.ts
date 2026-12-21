@@ -27,3 +27,9 @@ export async function signedSignatureUrl(path: string, expiresInSeconds = 300): 
   if (error || !data) throw new Error(`Signed URL failed: ${error?.message ?? 'unknown error'}`);
   return data.signedUrl;
 }
+
+/// Clears a signature whose punch could not be saved, so the bucket holds no orphans.
+export async function removeSignature(path: string): Promise<void> {
+  const { error } = await supabaseAdmin().storage.from(env.SIGNATURES_BUCKET).remove([path]);
+  if (error) throw new Error(`Signature removal failed: ${error.message}`);
+}

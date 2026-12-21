@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { attendanceRouter } from './modules/attendance/attendance.routes.js';
+import { checkInRouter } from './modules/check-in/check-in.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { importsRouter } from './modules/imports/imports.routes.js';
 import { peopleRouter } from './modules/people/people.routes.js';
@@ -11,3 +12,4 @@ apiRouter.use(healthRouter);
 apiRouter.use(importsRouter);
 apiRouter.use(peopleRouter);
 apiRouter.use(attendanceRouter);
+apiRouter.use(checkInRouter);

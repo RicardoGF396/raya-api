@@ -59,3 +59,18 @@ export function cutoffFor(weekStart: string): Date {
 export function isLate(cutoffAt: Date, now: Date = new Date()): boolean {
   return now.getTime() > cutoffAt.getTime();
 }
+
+/// The calendar date and hour the wall clock in central Mexico reads at an instant. A punch at
+/// 19:30 on a Monday in Mexico is already Tuesday in UTC; the day it belongs to is Monday.
+export function businessClock(instant: Date, timeZone = BUSINESS_TIME_ZONE): { date: string; hour: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+  }).formatToParts(instant);
+  const field = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return { date: `${field('year')}-${field('month')}-${field('day')}`, hour: Number(field('hour')) };
+}

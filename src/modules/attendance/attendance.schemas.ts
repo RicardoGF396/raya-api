@@ -27,6 +27,12 @@ export const openWeekResponseSchema = z.object({
 
 export const matrixQuerySchema = z.object({ siteId: uuid });
 
+const punchRefSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  outsideHours: z.boolean(),
+});
+
 const matrixCellSchema = z.object({
   date: z.string(),
   value: z.number().nullable(),
@@ -35,6 +41,11 @@ const matrixCellSchema = z.object({
   late: z.boolean(),
   assignedHere: z.boolean(),
   elsewhere: z.array(z.object({ siteId: z.string(), siteName: z.string(), value: z.number() })),
+  // Sprint 3B: the signatures behind a day at a site that captures on the phone.
+  punchIn: punchRefSchema.nullable(),
+  punchOut: punchRefSchema.nullable(),
+  addedOnSite: z.boolean(),
+  conflict: z.boolean(),
 });
 
 const matrixRowSchema = z.object({

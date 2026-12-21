@@ -243,20 +243,20 @@ model Week {
 }
 
 model Attendance {
-  id             String           @id @default(uuid()) @db.Uuid
-  weekId         String           @map("week_id") @db.Uuid
-  payLineId      String           @map("pay_line_id") @db.Uuid
-  date           DateTime         @db.Date
-  siteId         String           @map("site_id") @db.Uuid
+  id            String           @id @default(uuid()) @db.Uuid
+  weekId        String           @map("week_id") @db.Uuid
+  payLineId     String           @map("pay_line_id") @db.Uuid
+  date          DateTime         @db.Date
+  siteId        String           @map("site_id") @db.Uuid
   /// 1, 0.5 or 0 (BR-03).
-  value          Decimal          @db.Decimal(2, 1)
-  overtimeHours  Decimal?         @map("overtime_hours") @db.Decimal(4, 2)
-  overtimeCents  Int              @default(0) @map("overtime_cents")
-  source         AttendanceSource @default(manual)
+  value         Decimal          @db.Decimal(2, 1)
+  overtimeHours Decimal?         @map("overtime_hours") @db.Decimal(4, 2)
+  overtimeCents Int              @default(0) @map("overtime_cents")
+  source        AttendanceSource @default(manual)
   /// Recorded after the Friday cutoff (BR-07).
-  isLate         Boolean          @default(false) @map("is_late")
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  isLate        Boolean          @default(false) @map("is_late")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
 
   week    Week    @relation(fields: [weekId], references: [id], onDelete: Cascade)
   payLine PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
@@ -281,11 +281,25 @@ model AccessLink {
   createdAt  DateTime       @default(now()) @map("created_at")
   updatedAt  DateTime       @updatedAt @map("updated_at")
 
-  sites   AccessLinkSite[]
-  punches Punch[]
+  sites       AccessLinkSite[]
+  punches     Punch[]
+  rateWindows AccessLinkRateWindow[]
 
   @@index([active])
   @@map("access_links")
+}
+
+/// Requests per link per minute (sprint 3B). Kept in Postgres because every serverless instance
+/// has its own memory: a counter there would let each instance allow the full limit.
+model AccessLinkRateWindow {
+  accessLinkId String   @map("access_link_id") @db.Uuid
+  windowStart  DateTime @map("window_start")
+  requests     Int      @default(1)
+
+  accessLink AccessLink @relation(fields: [accessLinkId], references: [id], onDelete: Cascade)
+
+  @@id([accessLinkId, windowStart])
+  @@map("access_link_rate_windows")
 }
 
 model AccessLinkSite {
@@ -412,15 +426,15 @@ model Agreement {
 
 /// Corrections carried into the next week (BR-08, BR-09).
 model Adjustment {
-  id            String   @id @default(uuid()) @db.Uuid
-  payLineId     String   @map("pay_line_id") @db.Uuid
-  siteId        String?  @map("site_id") @db.Uuid
-  sourceWeekId  String   @map("source_week_id") @db.Uuid
-  targetWeekId  String   @map("target_week_id") @db.Uuid
-  days          Decimal? @db.Decimal(3, 1)
-  amountCents   Int      @map("amount_cents")
-  reason        String
-  createdAt     DateTime @default(now()) @map("created_at")
+  id           String   @id @default(uuid()) @db.Uuid
+  payLineId    String   @map("pay_line_id") @db.Uuid
+  siteId       String?  @map("site_id") @db.Uuid
+  sourceWeekId String   @map("source_week_id") @db.Uuid
+  targetWeekId String   @map("target_week_id") @db.Uuid
+  days         Decimal? @db.Decimal(3, 1)
+  amountCents  Int      @map("amount_cents")
+  reason       String
+  createdAt    DateTime @default(now()) @map("created_at")
 
   payLine    PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
   site       Site?   @relation(fields: [siteId], references: [id], onDelete: SetNull)

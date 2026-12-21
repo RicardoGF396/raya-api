@@ -9,6 +9,7 @@ import { cutoffFor, isLate } from './domain/cutoff.js';
 import { buildDefaultAttendance } from './domain/default-attendance.js';
 import { findDayLimitViolations, type DayEntry } from './domain/day-limit.js';
 import { isDayValue } from './domain/day-values.js';
+import { isOutsideCaptureHours } from '../check-in/domain/punch-day.js';
 
 /**
  * The weekly attendance matrix (sprint 3): opening a week, reading one site's grid, and saving the
@@ -64,7 +65,10 @@ export interface OpenWeekResult {
  * opening it again must not put back a day Normis has since marked as an absence, nor invent a
  * Monday and Tuesday for somebody hired on Wednesday.
  */
-export async function openWeek(isoDate: string, context: { userId: string | null }): Promise<OpenWeekResult> {
+export async function openWeek(
+  isoDate: string,
+  context: { userId: string | null; reason?: string },
+): Promise<OpenWeekResult> {
   const weekStart = mondayOf(isoDate);
 
   return prisma.$transaction(
@@ -122,7 +126,7 @@ export async function openWeek(isoDate: string, context: { userId: string | null
         recordId: week.id,
         action: 'create',
         after: { startsOn: weekStart, cutoffAt: week.cutoffAt.toISOString(), defaultDays: written.count },
-        reason: 'Semana abierta desde la matriz de asistencia',
+        reason: context.reason ?? 'Semana abierta desde la matriz de asistencia',
         userId: context.userId,
       });
 
@@ -145,6 +149,20 @@ export interface MatrixCell {
   assignedHere: boolean;
   /// Days recorded for the same pay line at other sites on this date, shown greyed out.
   elsewhere: Array<{ siteId: string; siteName: string; value: number }>;
+  /// Sprint 3B: the signatures here that day, if any. Pending (BR-18) is an entry without an exit.
+  punchIn: PunchRef | null;
+  punchOut: PunchRef | null;
+  /// Signed here on a day the transfer history places them elsewhere: added from the search.
+  addedOnSite: boolean;
+  /// Signed in and out, but the day was not written: it would pass 1 between sites (BR-03).
+  conflict: boolean;
+}
+
+export interface PunchRef {
+  id: string;
+  at: string;
+  /// Captured before 6:00 or from 21:00 on (sprint 3B alert).
+  outsideHours: boolean;
 }
 
 export interface MatrixRow {
@@ -188,12 +206,17 @@ export async function getAttendanceMatrix(weekId: string, siteId: string): Promi
         { homeSiteId: siteId },
         { transfers: { some: { OR: [{ toSiteId: siteId }, { fromSiteId: siteId }] } } },
         { attendance: { some: { weekId, siteId } } },
+        { punches: { some: { siteId, date: { gte: week.startsOn, lte: asDate(weekDates(isoDay(week.startsOn))[6]!) } } } },
       ],
     },
     include: {
       worker: true,
       transfers: { select: { fromSiteId: true, toSiteId: true, effectiveDate: true } },
       attendance: { where: { weekId } },
+      punches: {
+        where: { siteId, date: { gte: week.startsOn, lte: asDate(weekDates(isoDay(week.startsOn))[6]!) } },
+        select: { id: true, date: true, type: true, serverTime: true },
+      },
       weeklyWages: {
         where: { effectiveWeek: { startsOn: { lte: week.startsOn } } },
         orderBy: [{ effectiveWeek: { startsOn: 'desc' } }, { revision: 'desc' }],
@@ -222,13 +245,22 @@ export async function getAttendanceMatrix(weekId: string, siteId: string): Promi
     const cells: MatrixCell[] = dates.map((date) => {
       const sameDay = payLine.attendance.filter((day) => isoDay(day.date) === date);
       const here = sameDay.find((day) => day.siteId === siteId);
+      const punchRef = (type: 'in' | 'out'): PunchRef | null => {
+        const punch = payLine.punches.find((candidate) => candidate.type === type && isoDay(candidate.date) === date);
+        return punch
+          ? { id: punch.id, at: punch.serverTime.toISOString(), outsideHours: isOutsideCaptureHours(punch.serverTime) }
+          : null;
+      };
+      const punchIn = punchRef('in');
+      const punchOut = punchRef('out');
+      const assignedHere = siteOnDate(date, transfers, payLine.homeSiteId) === siteId;
       return {
         date,
         value: here ? Number(here.value) : null,
         overtimeCents: here?.overtimeCents ?? 0,
         source: here?.source ?? null,
         late: here?.isLate ?? false,
-        assignedHere: siteOnDate(date, transfers, payLine.homeSiteId) === siteId,
+        assignedHere,
         elsewhere: sameDay
           .filter((day) => day.siteId !== siteId && Number(day.value) > 0)
           .map((day) => ({
@@ -236,10 +268,14 @@ export async function getAttendanceMatrix(weekId: string, siteId: string): Promi
             siteName: siteNames.get(day.siteId) ?? 'Otra obra',
             value: Number(day.value),
           })),
+        punchIn,
+        punchOut,
+        addedOnSite: (punchIn !== null || punchOut !== null) && !assignedHere,
+        conflict: punchIn !== null && punchOut !== null && !here,
       };
     });
 
-    const recordedHere = cells.some((cell) => cell.value !== null);
+    const recordedHere = cells.some((cell) => cell.value !== null || cell.punchIn !== null);
     const placedHere = cells.some((cell) => cell.assignedHere);
     // A pay line given its baja keeps the days it already has here — deactivating never erases —
     // but does not reappear as an empty row afterwards.
