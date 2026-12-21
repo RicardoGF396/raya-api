@@ -122,7 +122,7 @@ Las firmas se guardan como imágenes PNG de pocos KB en el bucket privado `signa
 
 ## Idioma del código
 
-Todo el código va en inglés: nombres de tablas, columnas, valores de enums, rutas, variables, funciones, archivos, carpetas, pruebas, comentarios y commits. Solo los textos que ve el usuario van en español, y viven en `src/i18n/es-MX.json` del frontend y en los mensajes de error de la API.
+Todo el código va en inglés: nombres de tablas, columnas, valores de enums, rutas, variables, funciones, archivos, carpetas, pruebas, comentarios y commits. Los textos que ve el usuario van en español, escritos donde se usan. El sistema es sólo en español y no va a tener otro idioma, así que no hay catálogo de traducción: un archivo de mensajes sería una capa de indirección que nunca cobra lo que promete. La excepción es la API, donde los mensajes de error viven juntos en `src/i18n/error-messages.ts` porque cada uno pertenece a un código de error y el código es parte del contrato.
 
 | Término del negocio | Nombre en el código |
 | --- | --- |
