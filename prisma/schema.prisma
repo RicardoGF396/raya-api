@@ -3,13 +3,18 @@
 // Table and column names are snake_case in the database; the code uses English only.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // Lets the pg_trgm extension live in this file instead of in loose SQL, so the drift check in
+  // CI compares like with like.
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  // Trigram matching, for finding a person by a piece of their name (sprint 2).
+  extensions = [pg_trgm]
 }
 
 // ---------------------------------------------------------------- enums
@@ -157,6 +162,9 @@ model Worker {
   payLines PayLine[]
 
   @@index([active])
+  /// Partial search by name (sprint 2). `nameKey` is already accent-free and upper case, so a
+  /// trigram index over it answers "juan per" without any per-query normalization in the database.
+  @@index([nameKey(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("workers")
 }
 
@@ -191,6 +199,10 @@ model WeeklyWage {
   payLineId       String   @map("pay_line_id") @db.Uuid
   amountCents     Int      @map("amount_cents")
   effectiveWeekId String   @map("effective_week_id") @db.Uuid
+  /// 1 for the first authorization of a week; a correction adds the next one. The wage in force is
+  /// the highest revision. BR-06 forbids editing a wage, so a correction is a new row and the
+  /// earlier one stays readable, with who authorized it and when.
+  revision        Int      @default(1)
   authorizedBy    String   @map("authorized_by")
   authorizedAt    DateTime @map("authorized_at")
   reason          String?
@@ -199,7 +211,7 @@ model WeeklyWage {
   payLine       PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
   effectiveWeek Week    @relation(fields: [effectiveWeekId], references: [id], onDelete: Restrict)
 
-  @@unique([payLineId, effectiveWeekId])
+  @@unique([payLineId, effectiveWeekId, revision])
   @@index([payLineId])
   @@map("weekly_wages")
 }

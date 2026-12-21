@@ -146,8 +146,10 @@ export async function confirmImport(
 
           // BR-06: a wage is never edited, a new one is added, and it records who authorised it,
           // when, and the week it applies from. For an import that is the person who confirmed it.
-          const wage = await tx.weeklyWage.findUnique({
-            where: { payLineId_effectiveWeekId: { payLineId, effectiveWeekId: week.id } },
+          // An import never corrects a wage somebody already authorized: it only fills a gap.
+          const wage = await tx.weeklyWage.findFirst({
+            where: { payLineId, effectiveWeekId: week.id },
+            select: { id: true },
           });
           if (wage) continue;
 
