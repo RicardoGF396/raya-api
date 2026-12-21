@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma, type PrismaTransaction } from '../../db/prisma.js';
 import { mondayOf } from './domain/week.js';
 import type { ImportPreview } from './domain/types.js';
+import { cutoffFor } from '../attendance/domain/cutoff.js';
 
 /**
  * Writing a confirmed preview.
@@ -19,13 +20,6 @@ export interface ConfirmResult {
 
 /// Interactive transactions default to five seconds; this one writes a few thousand rows.
 const TRANSACTION_TIMEOUT_MS = 120_000;
-
-/// BR-07: the week closes Friday at noon.
-function cutoffFor(weekStart: string): Date {
-  const cutoff = new Date(`${weekStart}T12:00:00.000Z`);
-  cutoff.setUTCDate(cutoff.getUTCDate() + 4);
-  return cutoff;
-}
 
 async function auditMany(
   tx: PrismaTransaction,

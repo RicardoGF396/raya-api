@@ -4,6 +4,7 @@
  */
 import { PrismaClient, type AccessLinkRole } from '@prisma/client';
 import { workerKey } from '../src/modules/imports/domain/normalize.js';
+import { cutoffFor } from '../src/modules/attendance/domain/cutoff.js';
 
 const prisma = new PrismaClient();
 
@@ -32,10 +33,6 @@ function mondayOf(date: Date): Date {
   return monday;
 }
 
-/// Friday 12:00 of the same week (BR-07).
-function cutoffOf(monday: Date): Date {
-  return new Date(Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate() + 4, 18, 0, 0));
-}
 
 async function main() {
   const monday = mondayOf(new Date());
@@ -43,7 +40,7 @@ async function main() {
   const week = await prisma.week.upsert({
     where: { startsOn: monday },
     update: {},
-    create: { startsOn: monday, cutoffAt: cutoffOf(monday) },
+    create: { startsOn: monday, cutoffAt: cutoffFor(monday.toISOString().slice(0, 10)) },
   });
 
   const supervisors = [];
