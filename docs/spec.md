@@ -164,7 +164,7 @@ Cada regla tiene un identificador para citarla en el código y las pruebas. Las 
 | BR-04 | Una persona se registra una sola vez. Puede tener varios puestos pagados (líneas de pago); cada línea tiene su sueldo. |
 | BR-05 | Si una persona cambia de obra, conserva su sueldo y su línea de pago. Cada día se carga a la obra donde estuvo. |
 | BR-06 | El sueldo solo cambia con registro de quién lo autorizó, la fecha y la semana desde la que aplica. Sin eso se usa el anterior. |
-| BR-07 | Corte el viernes a las 12:00. Lo que llegue después se registra en la semana siguiente y queda marcado como tardío. |
+| BR-07 | Corte el viernes a las 12:00, hora del centro de México (`America/Mexico_City`) *(supuesto)*. Lo que llegue después se registra en la semana siguiente y queda marcado como tardío. |
 | BR-08 | Al cierre el sábado se da por trabajado. Si el lunes se confirma una falta, se descuentan 0.5 días en la semana siguiente como ajuste. |
 | BR-09 | Una semana cerrada no se edita. Las correcciones entran como ajustes en la siguiente. |
 | BR-10 | Conceptos por persona: apoyo de pasaje, bono, reposición, faltante (resta) y extra. Llevan monto, obra y motivo. |
@@ -241,6 +241,9 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `GET /workers/search?q=` | Búsqueda por nombre con obra actual, puesto, sueldo y residente | Sprint 2 |
 | `POST /transfers` | Cambia de obra una línea de pago desde una fecha | BR-05 |
 | `POST /weekly-wages` | Registra un sueldo nuevo con su autorización | BR-06 |
+| `GET /weeks?date=` | La semana de una fecha si ya está abierta; leer nunca abre una | BR-01 |
+| `POST /weeks` | Abre la semana de una fecha; si ya existe, la devuelve. En obras de papel crea los días por omisión | BR-01, BR-20 |
+| `GET /weeks/:id/attendance?siteId=` | La matriz de una obra: personas, días, extras y los días que pasaron en otra obra | BR-05 |
 | `POST /weeks/:id/attendance` | Guarda cambios de la matriz por lote | BR-03 |
 | `POST /access-links` | Crea el link de un encargado o residente para ciertas obras | Sprint 3B |
 | `POST /access-links/:id/deactivate` | Desactiva un link | Sprint 3B |
@@ -348,7 +351,6 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 - **Asistencia:** selector de semana, residente y obra; tabla con persona × día, horas extra, días y total.
 - Cada celda alterna 1, ½ y 0 con un clic o con las teclas 1, 5 y 0. Las excepciones se resaltan.
 - Las personas que llegaron por movimiento muestran sus días en otra obra en gris, sin poder editarlos ahí.
-- En obras con captura en celular, cada celda muestra si tiene firma de entrada y de salida; al pasar el mouse se ven las horas y las firmas.
 - Botón para agregar a alguien que no está en la lista, por búsqueda.
 
 **Listo cuando:** una obra de 40 personas con 3 faltas se captura en menos de un minuto, y nadie puede sumar más de un día entre dos obras.
@@ -372,6 +374,7 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 - Buscar y agregar a alguien que no está en la lista.
 - Si falla el envío, un mensaje claro y un botón para reintentar. No hay modo sin internet.
 - En administración, pantalla **Links** para crear, copiar, compartir por WhatsApp y desactivar links.
+- En la matriz de asistencia, cada celda de una obra con captura en celular muestra si tiene firma de entrada y de salida; al pasar el mouse se ven las horas y las firmas. *(Se movió del sprint 3: este sprint es el que produce las firmas.)*
 
 **Listo cuando:** un encargado abre su link en el celular y registra entrada y salida de 10 personas con firma en menos de 5 minutos. La matriz de Normis muestra esos días completos, con horas y firmas. Un link desactivado deja de funcionar de inmediato.
 

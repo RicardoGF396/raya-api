@@ -17,6 +17,692 @@
     }
   ],
   "paths": {
+    "/api/v1/weeks": {
+      "get": {
+        "summary": "La semana de una fecha, si ya está abierta",
+        "description": "Sprint 3. Leer nunca abre una semana: devuelve null si todavía no existe (BR-01).",
+        "tags": [
+          "attendance"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La semana, o null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "startsOn": {
+                          "type": "string"
+                        },
+                        "endsOn": {
+                          "type": "string"
+                        },
+                        "cutoffAt": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed"
+                          ]
+                        },
+                        "pastCutoff": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "startsOn",
+                        "endsOn",
+                        "cutoffAt",
+                        "status",
+                        "pastCutoff"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Abrir la semana de una fecha",
+        "description": "Sprint 3. Si ya existe, la devuelve sin tocarla. Al crearla, en las obras que siguen en papel escribe lunes a viernes en 1, sábado en 0.5 y domingo en 0 (BR-01, BR-20), en la obra donde estuvo cada línea de pago ese día (BR-05). El corte queda el viernes a las 12:00 del centro de México (BR-07).",
+        "tags": [
+          "attendance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "date"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La semana, y si se acaba de crear",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "created": {
+                          "type": "boolean"
+                        },
+                        "defaultDays": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "created",
+                        "defaultDays"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/attendance": {
+      "get": {
+        "summary": "La matriz de asistencia de una obra",
+        "description": "Sprint 3. Personas × días con extras, días y total en esa obra. Los días que la persona pasó en otra obra llegan en `elsewhere` para mostrarlos en gris (BR-05).",
+        "tags": [
+          "attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "siteId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La matriz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "site": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "signatureCapture": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "signatureCapture"
+                          ]
+                        },
+                        "dates": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "payLineId": {
+                                "type": "string"
+                              },
+                              "workerId": {
+                                "type": "string"
+                              },
+                              "workerName": {
+                                "type": "string"
+                              },
+                              "alias": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "position": {
+                                "type": "string"
+                              },
+                              "active": {
+                                "type": "boolean"
+                              },
+                              "weeklyWageCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "cells": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "date": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "overtimeCents": {
+                                      "type": "integer"
+                                    },
+                                    "source": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "enum": [
+                                        "signature",
+                                        "manual",
+                                        "paper",
+                                        null
+                                      ]
+                                    },
+                                    "late": {
+                                      "type": "boolean"
+                                    },
+                                    "assignedHere": {
+                                      "type": "boolean"
+                                    },
+                                    "elsewhere": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "siteId": {
+                                            "type": "string"
+                                          },
+                                          "siteName": {
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "siteId",
+                                          "siteName",
+                                          "value"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "date",
+                                    "value",
+                                    "overtimeCents",
+                                    "source",
+                                    "late",
+                                    "assignedHere",
+                                    "elsewhere"
+                                  ]
+                                }
+                              },
+                              "days": {
+                                "type": "number"
+                              },
+                              "overtimeCents": {
+                                "type": "integer"
+                              },
+                              "payCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "payLineId",
+                              "workerId",
+                              "workerName",
+                              "alias",
+                              "position",
+                              "active",
+                              "weeklyWageCents",
+                              "cells",
+                              "days",
+                              "overtimeCents",
+                              "payCents"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "site",
+                        "dates",
+                        "rows"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana o la obra",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Guardar cambios de la matriz por lote",
+        "description": "Sprint 3. Todo el lote se guarda o nada. Nadie suma más de un día entre dos obras en el mismo día y puesto (BR-03). Una semana cerrada no se edita (BR-09). Lo que llega después del corte queda marcado como tardío (BR-07).",
+        "tags": [
+          "attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "payLineId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "date": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "siteId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "const": 1
+                            },
+                            {
+                              "type": "number",
+                              "const": 0.5
+                            },
+                            {
+                              "type": "number",
+                              "const": 0
+                            }
+                          ]
+                        },
+                        "overtimeCents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000000
+                        }
+                      },
+                      "required": [
+                        "payLineId",
+                        "date",
+                        "siteId",
+                        "value"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 1000
+                  }
+                },
+                "required": [
+                  "changes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuántos cambios se guardaron",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "saved": {
+                          "type": "integer"
+                        },
+                        "unchanged": {
+                          "type": "integer"
+                        },
+                        "late": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "saved",
+                        "unchanged",
+                        "late"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana, la obra o la línea de pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "BR-03, semana cerrada o datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "summary": "Estado de la API y de la base de datos",
