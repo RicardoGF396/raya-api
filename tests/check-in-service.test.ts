@@ -7,6 +7,8 @@ import { Prisma } from '@prisma/client';
  */
 
 const tx = {
+  week: { findUnique: vi.fn() },
+  $executeRaw: vi.fn(),
   punch: { create: vi.fn() },
   attendance: { findMany: vi.fn(), upsert: vi.fn() },
   auditLog: { create: vi.fn(), createMany: vi.fn() },

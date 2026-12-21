@@ -10,6 +10,7 @@ import { buildDefaultAttendance } from './domain/default-attendance.js';
 import { findDayLimitViolations, type DayEntry } from './domain/day-limit.js';
 import { isDayValue } from './domain/day-values.js';
 import { isOutsideCaptureHours } from '../check-in/domain/punch-day.js';
+import { shareWeekLock } from './week-lock.js';
 
 /**
  * The weekly attendance matrix (sprint 3): opening a week, reading one site's grid, and saving the
@@ -34,7 +35,7 @@ export interface WeekView {
   pastCutoff: boolean;
 }
 
-function toWeekView(week: { id: string; startsOn: Date; cutoffAt: Date; status: 'open' | 'closed' }): WeekView {
+export function toWeekView(week: { id: string; startsOn: Date; cutoffAt: Date; status: 'open' | 'closed' }): WeekView {
   const dates = weekDates(isoDay(week.startsOn));
   return {
     id: week.id,
@@ -343,6 +344,7 @@ export async function saveAttendance(
 
   return prisma.$transaction(
     async (tx) => {
+      await shareWeekLock(tx, weekId);
       const week = await tx.week.findUnique({ where: { id: weekId } });
       if (!week) throw AppError.notFound('No encontramos esa semana.');
       // BR-09: a closed week is not edited; corrections go into the next one as adjustments.

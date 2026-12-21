@@ -79,6 +79,16 @@ enum PaymentMethod {
   @@map("payment_method")
 }
 
+/// Sprint 4: why an adjustment exists.
+enum AdjustmentKind {
+  /// BR-08: Monday confirmed the person missed a Saturday that was counted at closing.
+  saturday_absence
+  /// BR-09: any other correction to a closed week.
+  correction
+
+  @@map("adjustment_kind")
+}
+
 enum ExpenseStatus {
   pending
   reviewed
@@ -426,22 +436,28 @@ model Agreement {
 
 /// Corrections carried into the next week (BR-08, BR-09).
 model Adjustment {
-  id           String   @id @default(uuid()) @db.Uuid
-  payLineId    String   @map("pay_line_id") @db.Uuid
-  siteId       String?  @map("site_id") @db.Uuid
-  sourceWeekId String   @map("source_week_id") @db.Uuid
-  targetWeekId String   @map("target_week_id") @db.Uuid
-  days         Decimal? @db.Decimal(3, 1)
-  amountCents  Int      @map("amount_cents")
+  id           String         @id @default(uuid()) @db.Uuid
+  payLineId    String         @map("pay_line_id") @db.Uuid
+  siteId       String?        @map("site_id") @db.Uuid
+  sourceWeekId String         @map("source_week_id") @db.Uuid
+  targetWeekId String         @map("target_week_id") @db.Uuid
+  kind         AdjustmentKind @default(correction)
+  /// For a Saturday absence, the Saturday. Unique per pay line, so the same absence can never be
+  /// discounted twice; null for corrections, which Postgres lets repeat.
+  absenceDate  DateTime?      @map("absence_date") @db.Date
+  days         Decimal?       @db.Decimal(3, 1)
+  amountCents  Int            @map("amount_cents")
   reason       String
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime       @default(now()) @map("created_at")
 
   payLine    PayLine @relation(fields: [payLineId], references: [id], onDelete: Cascade)
   site       Site?   @relation(fields: [siteId], references: [id], onDelete: SetNull)
   sourceWeek Week    @relation("adjustment_source_week", fields: [sourceWeekId], references: [id], onDelete: Restrict)
   targetWeek Week    @relation("adjustment_target_week", fields: [targetWeekId], references: [id], onDelete: Restrict)
 
+  @@unique([payLineId, absenceDate])
   @@index([targetWeekId])
+  @@index([sourceWeekId])
   @@map("adjustments")
 }
 

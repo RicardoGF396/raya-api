@@ -9,6 +9,7 @@ import { mondayOf } from '../imports/domain/week.js';
 import { siteOnDate } from '../people/domain/site-by-day.js';
 import { searchWorkers } from '../people/people.service.js';
 import { openWeek } from '../attendance/attendance.service.js';
+import { shareWeekLock } from '../attendance/week-lock.js';
 import { isLate } from '../attendance/domain/cutoff.js';
 import { findDayLimitViolations } from '../attendance/domain/day-limit.js';
 import type { AccessLinkContext } from './access-link.middleware.js';
@@ -269,6 +270,11 @@ export async function punchOut(link: AccessLinkContext, input: PunchInput, conte
     png,
     () =>
       prisma.$transaction(async (tx) => {
+        // BR-09: the week may have closed since it was opened above.
+        await shareWeekLock(tx, week.id);
+        const current = await tx.week.findUnique({ where: { id: week.id }, select: { status: true } });
+        if (current?.status === 'closed') throw AppError.unprocessable('week_closed');
+
         // BR-03 under concurrency, as in the matrix: lock the pay line, then read its day.
         await tx.$queryRaw`SELECT "id" FROM "pay_lines" WHERE "id" = ${payLine.id}::uuid FOR UPDATE`;
 

@@ -3066,6 +3066,1530 @@
         }
       }
     },
+    "/api/v1/weeks/overview": {
+      "get": {
+        "summary": "Todas las semanas con su estado y el total de su nómina",
+        "description": "Sprint 4. La más reciente primero. Una semana abierta se calcula al momento; una cerrada se lee de la copia guardada al cierre (BR-09).",
+        "tags": [
+          "payroll"
+        ],
+        "responses": {
+          "200": {
+            "description": "Las semanas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "week": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "startsOn": {
+                                "type": "string"
+                              },
+                              "endsOn": {
+                                "type": "string"
+                              },
+                              "cutoffAt": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "closed"
+                                ]
+                              },
+                              "pastCutoff": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "startsOn",
+                              "endsOn",
+                              "cutoffAt",
+                              "status",
+                              "pastCutoff"
+                            ]
+                          },
+                          "people": {
+                            "type": "integer"
+                          },
+                          "payrollCents": {
+                            "type": "integer"
+                          },
+                          "envelopesCents": {
+                            "type": "integer"
+                          },
+                          "closedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "week",
+                          "people",
+                          "payrollCents",
+                          "envelopesCents",
+                          "closedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/payroll": {
+      "get": {
+        "summary": "La nómina completa de una semana",
+        "description": "Sprint 4. Por persona, línea de pago y obra: días, sueldo (BR-02), conceptos (BR-10), ajustes (BR-08), sobre redondeado al peso (BR-15), costo por obra y efectivo a retirar (BR-13). Las obras suman exactamente lo que cobra cada persona. Si la semana está cerrada, es la copia guardada al cierre (BR-09).",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La nómina",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "live",
+                            "closure"
+                          ]
+                        },
+                        "closedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "closedBy": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "people": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "workerId": {
+                                "type": "string"
+                              },
+                              "workerName": {
+                                "type": "string"
+                              },
+                              "alias": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lines": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "payLineId": {
+                                      "type": "string"
+                                    },
+                                    "position": {
+                                      "type": "string"
+                                    },
+                                    "weeklyWageCents": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    },
+                                    "days": {
+                                      "type": "number"
+                                    },
+                                    "wageCents": {
+                                      "type": "integer"
+                                    },
+                                    "overtimeCents": {
+                                      "type": "integer"
+                                    },
+                                    "payItemsCents": {
+                                      "type": "integer"
+                                    },
+                                    "adjustmentsCents": {
+                                      "type": "integer"
+                                    },
+                                    "totalCents": {
+                                      "type": "integer"
+                                    },
+                                    "sites": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "siteId": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "days": {
+                                            "type": "number"
+                                          },
+                                          "wageCents": {
+                                            "type": "integer"
+                                          },
+                                          "overtimeCents": {
+                                            "type": "integer"
+                                          },
+                                          "payItemsCents": {
+                                            "type": "integer"
+                                          },
+                                          "adjustmentsCents": {
+                                            "type": "integer"
+                                          },
+                                          "totalCents": {
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "required": [
+                                          "siteId",
+                                          "days",
+                                          "wageCents",
+                                          "overtimeCents",
+                                          "payItemsCents",
+                                          "adjustmentsCents",
+                                          "totalCents"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "payLineId",
+                                    "position",
+                                    "weeklyWageCents",
+                                    "days",
+                                    "wageCents",
+                                    "overtimeCents",
+                                    "payItemsCents",
+                                    "adjustmentsCents",
+                                    "totalCents",
+                                    "sites"
+                                  ]
+                                }
+                              },
+                              "totalCents": {
+                                "type": "integer"
+                              },
+                              "envelopeCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "workerId",
+                              "workerName",
+                              "alias",
+                              "lines",
+                              "totalCents",
+                              "envelopeCents"
+                            ]
+                          }
+                        },
+                        "sites": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "siteId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "siteName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "supervisorId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "supervisorName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "days": {
+                                "type": "number"
+                              },
+                              "wageCents": {
+                                "type": "integer"
+                              },
+                              "overtimeCents": {
+                                "type": "integer"
+                              },
+                              "payItemsCents": {
+                                "type": "integer"
+                              },
+                              "adjustmentsCents": {
+                                "type": "integer"
+                              },
+                              "payrollCents": {
+                                "type": "integer"
+                              },
+                              "expensesCents": {
+                                "type": "integer"
+                              },
+                              "cashExpensesCents": {
+                                "type": "integer"
+                              },
+                              "costCents": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "siteId",
+                              "siteName",
+                              "supervisorId",
+                              "supervisorName",
+                              "days",
+                              "wageCents",
+                              "overtimeCents",
+                              "payItemsCents",
+                              "adjustmentsCents",
+                              "payrollCents",
+                              "expensesCents",
+                              "cashExpensesCents",
+                              "costCents"
+                            ]
+                          }
+                        },
+                        "totals": {
+                          "type": "object",
+                          "properties": {
+                            "payrollCents": {
+                              "type": "integer"
+                            },
+                            "envelopesCents": {
+                              "type": "integer"
+                            },
+                            "expensesCents": {
+                              "type": "integer"
+                            },
+                            "cashExpensesCents": {
+                              "type": "integer"
+                            },
+                            "cashToWithdrawCents": {
+                              "type": "integer"
+                            },
+                            "approvedAgreementsCents": {
+                              "type": "integer"
+                            },
+                            "pendingAgreementsCents": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "payrollCents",
+                            "envelopesCents",
+                            "expensesCents",
+                            "cashExpensesCents",
+                            "cashToWithdrawCents",
+                            "approvedAgreementsCents",
+                            "pendingAgreementsCents"
+                          ]
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "missing_wage",
+                                  "negative_envelope"
+                                ]
+                              },
+                              "workerId": {
+                                "type": "string"
+                              },
+                              "payLineId": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "workerId"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "source",
+                        "closedAt",
+                        "closedBy",
+                        "people",
+                        "sites",
+                        "totals",
+                        "warnings"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/close-check": {
+      "get": {
+        "summary": "Lo que falta antes de cerrar una semana",
+        "description": "Sprint 4. Semana antes del corte (BR-07), entradas sin salida (BR-18), celdas en conflicto, líneas sin sueldo (BR-06), obras sin asistencia, gastos sin revisar, acuerdos sin decidir y sobres negativos. Una semana cerrada no tiene pendientes.",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Los pendientes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "pendings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "before_cutoff",
+                                  "pending_exit",
+                                  "conflict",
+                                  "missing_wage",
+                                  "site_without_attendance",
+                                  "expenses_pending",
+                                  "agreements_pending",
+                                  "negative_envelope"
+                                ]
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "payLineId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "workerId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "workerName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "position": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "siteId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "siteName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "date": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "amountCents": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "payLineId",
+                                    "workerId",
+                                    "workerName",
+                                    "position",
+                                    "siteId",
+                                    "siteName",
+                                    "date",
+                                    "amountCents"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "count",
+                              "items"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "pendings"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/close": {
+      "post": {
+        "summary": "Cerrar una semana",
+        "description": "Sprint 4. Guarda la nómina tal como se paga en `week_closures` y bloquea la semana (BR-09). Si hay pendientes, responde 422 `close_has_pendings` con la lista en `details`, salvo que lleguen `confirm: true` y un motivo; entonces cierra y el motivo queda en el historial (BR-16).",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La semana cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "closedAt": {
+                          "type": "string"
+                        },
+                        "pendings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "before_cutoff",
+                                  "pending_exit",
+                                  "conflict",
+                                  "missing_wage",
+                                  "site_without_attendance",
+                                  "expenses_pending",
+                                  "agreements_pending",
+                                  "negative_envelope"
+                                ]
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "payLineId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "workerId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "workerName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "position": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "siteId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "siteName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "date": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "amountCents": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "payLineId",
+                                    "workerId",
+                                    "workerName",
+                                    "position",
+                                    "siteId",
+                                    "siteName",
+                                    "date",
+                                    "amountCents"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "count",
+                              "items"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "closedAt",
+                        "pendings"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ya cerrada, o con pendientes sin confirmar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/saturday": {
+      "get": {
+        "summary": "La lista del lunes: quién tenía contado el sábado",
+        "description": "Sprint 4. Solo para una semana cerrada (BR-08). Cada línea de pago con el sábado contado, si lo firmó en el celular, cuánto se le descontaría y si su falta ya está confirmada.",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La lista",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "saturday": {
+                          "type": "string"
+                        },
+                        "nextWeek": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "editable": {
+                          "type": "boolean"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "payLineId": {
+                                "type": "string"
+                              },
+                              "workerId": {
+                                "type": "string"
+                              },
+                              "workerName": {
+                                "type": "string"
+                              },
+                              "alias": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "position": {
+                                "type": "string"
+                              },
+                              "siteId": {
+                                "type": "string"
+                              },
+                              "siteName": {
+                                "type": "string"
+                              },
+                              "days": {
+                                "type": "number"
+                              },
+                              "signed": {
+                                "type": "boolean"
+                              },
+                              "weeklyWageCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "discountCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "confirmed": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "payLineId",
+                              "workerId",
+                              "workerName",
+                              "alias",
+                              "position",
+                              "siteId",
+                              "siteName",
+                              "days",
+                              "signed",
+                              "weeklyWageCents",
+                              "discountCents",
+                              "confirmed"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "saturday",
+                        "nextWeek",
+                        "editable",
+                        "rows"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La semana sigue abierta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/confirm-saturday": {
+      "post": {
+        "summary": "Confirmar quién faltó el sábado",
+        "description": "Sprint 4 (BR-08). Las faltas confirmadas quedan exactamente como la lista enviada: a quien entra se le crea un ajuste en la semana siguiente (que se abre si hace falta) por los días del sábado al sueldo de la semana cerrada; a quien sale se le borra. Un sábado firmado no se confirma. No se puede cambiar si la semana siguiente ya cerró.",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "absentPayLineIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 2000
+                  }
+                },
+                "required": [
+                  "absentPayLineIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La lista actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "week": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "saturday": {
+                          "type": "string"
+                        },
+                        "nextWeek": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "startsOn": {
+                              "type": "string"
+                            },
+                            "endsOn": {
+                              "type": "string"
+                            },
+                            "cutoffAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed"
+                              ]
+                            },
+                            "pastCutoff": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "startsOn",
+                            "endsOn",
+                            "cutoffAt",
+                            "status",
+                            "pastCutoff"
+                          ]
+                        },
+                        "editable": {
+                          "type": "boolean"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "payLineId": {
+                                "type": "string"
+                              },
+                              "workerId": {
+                                "type": "string"
+                              },
+                              "workerName": {
+                                "type": "string"
+                              },
+                              "alias": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "position": {
+                                "type": "string"
+                              },
+                              "siteId": {
+                                "type": "string"
+                              },
+                              "siteName": {
+                                "type": "string"
+                              },
+                              "days": {
+                                "type": "number"
+                              },
+                              "signed": {
+                                "type": "boolean"
+                              },
+                              "weeklyWageCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "discountCents": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "confirmed": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "payLineId",
+                              "workerId",
+                              "workerName",
+                              "alias",
+                              "position",
+                              "siteId",
+                              "siteName",
+                              "days",
+                              "signed",
+                              "weeklyWageCents",
+                              "discountCents",
+                              "confirmed"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "week",
+                        "saturday",
+                        "nextWeek",
+                        "editable",
+                        "rows"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Otra persona confirmó la misma lista al mismo tiempo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semana abierta, semana siguiente cerrada o una persona que no aplica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workers/search": {
       "get": {
         "summary": "Buscar a una persona por parte de su nombre",

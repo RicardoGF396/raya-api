@@ -21,3 +21,27 @@ export function payForDaysCents(weeklyWageCents: number, days: number): number {
   const halfDays = Math.round(days * 2);
   return Math.round((weeklyWageCents * halfDays) / 11);
 }
+
+/**
+ * Splits `totalCents` in proportion to `weights` so that the parts add up to exactly the total:
+ * each part is its exact share rounded down, and the cents left over go one each to the largest
+ * remainders (ties to the earlier part). Used to charge a pay line's wage to the sites it worked
+ * at without a site gaining or losing a cent against the envelope.
+ */
+export function allocateCents(totalCents: number, weights: number[]): number[] {
+  const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
+  if (weightSum <= 0) return weights.map(() => 0);
+
+  const exact = weights.map((weight) => (totalCents * weight) / weightSum);
+  const parts = exact.map((share) => Math.floor(share));
+  let leftover = totalCents - parts.reduce((sum, part) => sum + part, 0);
+  const byRemainder = exact
+    .map((share, index) => ({ index, remainder: share - Math.floor(share) }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of byRemainder) {
+    if (leftover <= 0) break;
+    parts[index]! += 1;
+    leftover -= 1;
+  }
+  return parts;
+}

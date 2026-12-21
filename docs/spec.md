@@ -213,7 +213,7 @@ Tablas en Postgres, definidas en `raya-api/prisma/schema.prisma` y migradas con 
 | `pay_items` | id, week_id, pay_line_id, site_id, type, amount_cents, reason | BR-10; `shortage` en negativo |
 | `expenses` | id, week_id, site_id, reference_number, category, description, amount_cents, paid_by, payment_method, status, is_late | Folio único y consecutivo (BR-11) |
 | `agreements` | id, week_id, supervisor_id, description, amount_cents, beneficiary, status (`pending`, `approved`, `rejected`), decided_by, decided_at | BR-14 |
-| `adjustments` | id, pay_line_id, site_id, source_week_id, target_week_id, days, amount_cents, reason | BR-08 y BR-09 |
+| `adjustments` | id, pay_line_id, site_id, source_week_id, target_week_id, kind (falta del sábado o corrección), days, amount_cents, reason. Una falta del sábado se descuenta una sola vez por línea y semana | BR-08 y BR-09 |
 | `week_closures` | id, week_id, closed_at, snapshot (jsonb) | Copia fija de todos los montos al cerrar |
 | `audit_log` | id, table_name, record_id, action, before, after, reason, user_id, created_at | Lo escribe el servicio de historial en la misma transacción (BR-16) |
 
@@ -253,8 +253,10 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `POST /check-in/punch-out` | Guarda la firma y la hora de salida, y calcula el día | BR-17 |
 | `GET /check-in/workers/search?q=` | Busca a alguien que no está en la lista; solo nombre y puesto | Sprint 3B |
 | `GET /punches/:id/signature` | URL firmada de 5 minutos para ver una firma desde la matriz | BR-19 |
-| `GET /weeks/:id/payroll` | Devuelve el cálculo completo de la semana | BR-02, BR-13 |
+| `GET /weeks/:id/payroll` | Devuelve el cálculo completo de la semana; si está cerrada, la copia guardada al cierre | BR-02, BR-13 |
+| `GET /weeks/:id/close-check` | Lista lo que falta antes de cerrar | BR-09, BR-18 |
 | `POST /weeks/:id/close` | Valida pendientes, guarda la copia en `week_closures` y bloquea la semana | BR-09 |
+| `GET /weeks/:id/saturday` | Quién tenía contado el sábado de una semana cerrada y si ya se confirmó su falta | BR-08 |
 | `POST /weeks/:id/confirm-saturday` | Registra faltas del sábado y crea ajustes | BR-08 |
 | `POST /agreements/:id/decide` | Marca un acuerdo como aprobado o rechazado | BR-14 |
 | `GET /weeks/:id/reports/:type` | Datos listos para cada PDF | Sprint 6 |
@@ -406,6 +408,15 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 - **Semanas:** estado de cada semana, total de nómina, botón de cierre con lista de pendientes.
 - Etiqueta **Preliminar** o **Cerrada** visible en todas las pantallas de la semana.
 - Lista del lunes para confirmar el sábado anterior.
+
+**Decisiones del sprint** *(supuestos mientras Normis no diga otra cosa)*:
+- El sueldo de una línea es el autorizado con la semana de inicio más reciente que no pase de la semana calculada, en su revisión más alta (BR-06). Una línea sin sueldo cobra $0 y queda como pendiente del cierre.
+- El pago por días de una línea se calcula una vez con todos sus días (BR-02) y se reparte entre sus obras por residuo mayor: las obras siempre suman exactamente lo que cobra la persona.
+- Los conceptos suman, salvo el faltante, que resta (BR-10). Las horas extra se capturan como monto (pregunta abierta) y van a la obra del día.
+- El sobre junta todas las líneas de pago de la persona y se redondea al peso más cercano; medio peso sube (BR-15). El costo de cada obra queda en centavos exactos; el efectivo a retirar usa los sobres redondeados más los gastos en efectivo (BR-13). Un sobre negativo se muestra como aviso, no se corrige solo.
+- Antes del cierre se revisa: semana antes del corte, entradas sin salida (BR-18), celdas en conflicto, líneas sin sueldo, obras activas sin ningún día capturado, gastos sin revisar y acuerdos sin decidir. Con pendientes, cerrar pide confirmación y motivo, y queda en el historial.
+- Al cerrar se guarda en `week_closures` la nómina completa tal como se pagó. Una semana cerrada se lee de esa copia: un cambio posterior en sueldos u obras no la altera.
+- El lunes se confirma el sábado de la semana cerrada. Solo entra quien tenía el sábado contado en papel o a mano; un sábado firmado no se confirma, porque la firma dice que vino. Marcar la falta crea un ajuste en la semana siguiente (la abre si no existe), con los días del sábado en negativo al sueldo de la semana cerrada y cargado a la obra del sábado. Mientras la semana siguiente siga abierta, la lista se puede corregir: quitar a alguien borra su ajuste.
 
 **Listo cuando:** las pruebas del dominio pasan, una semana cerrada no acepta cambios y un sábado faltado aparece como descuento en la semana siguiente.
 

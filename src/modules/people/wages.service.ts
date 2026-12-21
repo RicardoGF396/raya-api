@@ -1,6 +1,7 @@
 import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../core/errors.js';
 import { writeAuditLog } from '../../core/audit.js';
+import { shareWeekLock } from '../attendance/week-lock.js';
 
 /**
  * Authorizing a weekly wage (BR-06).
@@ -62,7 +63,9 @@ export async function authorizeWeeklyWage(
       );
     }
     // BR-09: a closed week is settled. A new wage for it would change what was already paid.
-    if (week.status === 'closed') throw AppError.unprocessable('week_closed');
+    await shareWeekLock(tx, week.id);
+    const current = await tx.week.findUnique({ where: { id: week.id }, select: { status: true } });
+    if (current?.status === 'closed') throw AppError.unprocessable('week_closed');
 
     const previous = await tx.weeklyWage.findFirst({
       where: { payLineId: payLine.id, effectiveWeekId: week.id },

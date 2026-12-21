@@ -15,6 +15,7 @@ const tx = {
   attendance: { findMany: vi.fn(), upsert: vi.fn(), createMany: vi.fn() },
   auditLog: { create: vi.fn(), createMany: vi.fn() },
   $queryRaw: vi.fn(),
+  $executeRaw: vi.fn(),
 };
 
 vi.mock('../src/db/prisma.js', () => ({

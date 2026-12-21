@@ -13,6 +13,7 @@ const tx = {
   attendance: { updateMany: vi.fn() },
   weeklyWage: { findFirst: vi.fn(), create: vi.fn() },
   auditLog: { create: vi.fn() },
+  $executeRaw: vi.fn(),
 };
 
 vi.mock('../src/db/prisma.js', () => ({
@@ -42,6 +43,10 @@ const payLine = {
 
 beforeEach(() => {
   for (const model of Object.values(tx)) {
+    if (typeof model === 'function') {
+      model.mockReset();
+      continue;
+    }
     for (const method of Object.values(model)) vi.mocked(method).mockReset();
   }
 

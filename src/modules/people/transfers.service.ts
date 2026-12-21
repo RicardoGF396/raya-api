@@ -2,6 +2,7 @@ import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../core/errors.js';
 import { writeAuditLog } from '../../core/audit.js';
 import { mondayOf } from '../imports/domain/week.js';
+import { shareWeekLock } from '../attendance/week-lock.js';
 
 /**
  * Moving a pay line to another site (BR-05).
@@ -65,7 +66,9 @@ export async function createTransfer(
         'Esa fecha no cae en ninguna semana registrada. Abre la semana antes de mover a alguien.',
       );
     }
-    if (week.status === 'closed') {
+    await shareWeekLock(tx, week.id);
+    const current = await tx.week.findUnique({ where: { id: week.id }, select: { status: true } });
+    if (current?.status === 'closed') {
       throw AppError.unprocessable('week_closed');
     }
 

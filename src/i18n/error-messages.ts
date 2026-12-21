@@ -8,6 +8,8 @@ export const errorMessages = {
   not_found: 'No encontramos lo que buscas.',
   conflict: 'Ese registro ya existe.',
   week_closed: 'La semana está cerrada; registra una corrección como ajuste en la siguiente.',
+  week_not_closed: 'Primero cierra la semana; el sábado se confirma el lunes siguiente.',
+  close_has_pendings: 'Hay pendientes. Revísalos, o confirma el cierre y escribe el motivo.',
   wage_not_authorized: 'Un sueldo nuevo necesita quién lo autorizó, la fecha y la semana desde la que aplica.',
   day_value_exceeded: 'Una persona no puede sumar más de un día entre todas sus obras.',
   link_inactive: 'Este enlace de captura está desactivado.',
