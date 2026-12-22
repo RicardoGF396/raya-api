@@ -6,12 +6,15 @@ import { dataResponse, errorResponseSchema, registerOperation } from '../../core
 import { checkWeekClose, closeWeek } from './closing.service.js';
 import { getWeekPayroll, listWeekSummaries } from './payroll.service.js';
 import { confirmSaturday, getSaturdayList } from './saturday.service.js';
+import { REPORT_TYPES, getWeekReport } from './reports.service.js';
+import { buildWeekWorkbook } from './export.service.js';
 import {
   closeCheckSchema,
   closeResultSchema,
   closeWeekSchema,
   confirmSaturdaySchema,
   payrollSchema,
+  reportSchema,
   saturdayListSchema,
   weekSummarySchema,
 } from './payroll.schemas.js';
@@ -189,5 +192,72 @@ payrollRouter.post(
     const { id } = validate(weekPath, req.params);
     const body = validate(confirmSaturdaySchema, req.body);
     ok(res, await confirmSaturday(id, body.absentPayLineIds, auditContext(req)));
+  }),
+);
+
+// ------------------------------------------------------------------ reports (sprint 6)
+
+const reportPath = z.object({ id: z.string().uuid(), type: z.enum(REPORT_TYPES) });
+
+registerOperation('get', '/weeks/{id}/reports/{type}', {
+  summary: 'Los datos de un reporte impreso de la semana',
+  description:
+    'Sprint 6. `summary`: resumen por residente (obras numeradas con su costo, acuerdos con su estado ' +
+    'y total general; solo los autorizados suman, BR-14) y el total de todos. `site-payroll`: nómina ' +
+    'por obra con el valor de cada día. `envelopes`: un sobre por persona redondeado al peso (BR-15) ' +
+    'y los reembolsos en sobre aparte; suman el efectivo a retirar (BR-13). `attendance`: asistencia ' +
+    'por obra sin sueldos. Si la semana está cerrada, los montos son los guardados al cierre (BR-09).',
+  tags: ['payroll'],
+  requestParams: { path: reportPath },
+  responses: {
+    200: {
+      description: 'El reporte',
+      content: { 'application/json': { schema: dataResponse(reportSchema) } },
+    },
+    404: { description: 'No existe la semana', ...errorResponse },
+  },
+});
+
+payrollRouter.get(
+  '/weeks/:id/reports/:type',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id, type } = validate(reportPath, req.params);
+    ok(res, await getWeekReport(id, type));
+  }),
+);
+
+registerOperation('get', '/weeks/{id}/export', {
+  summary: 'La semana en Excel',
+  description:
+    'Sprint 6. Un .xlsx con el resumen general, la hoja Resumen de cada residente (número, obra y ' +
+    'total; acuerdos con su estado; total general) y una pestaña por obra con la nómina y los gastos. ' +
+    'Mismas cifras que los PDF.',
+  tags: ['payroll'],
+  requestParams: { path: weekPath },
+  responses: {
+    200: {
+      description: 'El archivo',
+      content: {
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
+          schema: { type: 'string', format: 'binary' },
+        },
+      },
+    },
+    404: { description: 'No existe la semana', ...errorResponse },
+  },
+});
+
+payrollRouter.get(
+  '/weeks/:id/export',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id } = validate(weekPath, req.params);
+    const { buffer, fileName } = await buildWeekWorkbook(id);
+    res
+      .status(200)
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .attachment(fileName)
+      .send(buffer);
   }),
 );

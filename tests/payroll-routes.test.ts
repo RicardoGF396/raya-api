@@ -33,3 +33,19 @@ describe('the payroll endpoints (sprint 4)', () => {
     expect(paths['/api/v1/weeks/{id}/confirm-saturday']?.post).toBeDefined();
   });
 });
+
+describe('the report and export endpoints (sprint 6)', () => {
+  it('are closed without a session and documented', async () => {
+    const { default: request } = await import('supertest');
+    const { app } = await import('../src/app.js');
+    for (const type of ['summary', 'site-payroll', 'envelopes', 'attendance']) {
+      expect((await request(app).get(`/api/v1/weeks/${WEEK}/reports/${type}`)).status).toBe(401);
+    }
+    expect((await request(app).get(`/api/v1/weeks/${WEEK}/export`)).status).toBe(401);
+
+    const { buildOpenApiDocument } = await import('../src/core/openapi.js');
+    const paths = buildOpenApiDocument().paths ?? {};
+    expect(paths['/api/v1/weeks/{id}/reports/{type}']?.get).toBeDefined();
+    expect(paths['/api/v1/weeks/{id}/export']?.get).toBeDefined();
+  });
+});

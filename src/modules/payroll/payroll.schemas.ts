@@ -156,3 +156,156 @@ export const saturdayListSchema = z.object({
 export const confirmSaturdaySchema = z.object({
   absentPayLineIds: z.array(uuid).max(2000),
 });
+
+// ------------------------------------------------------------------ reports (sprint 6)
+
+const reportHeader = {
+  week: weekSchema,
+  source: z.enum(['live', 'closure']),
+  closedAt: z.string().nullable(),
+  generatedAt: z.string(),
+};
+const agreementStatus = z.enum(['pending', 'approved', 'rejected']);
+
+export const summaryReportSchema = z.object({
+  type: z.literal('summary'),
+  ...reportHeader,
+  supervisors: z.array(
+    z.object({
+      supervisorId: z.string().nullable(),
+      supervisorName: z.string().nullable(),
+      sites: z.array(
+        z.object({
+          number: z.number().int(),
+          siteId: z.string().nullable(),
+          siteName: z.string().nullable(),
+          costCents: cents,
+        }),
+      ),
+      sitesCents: cents,
+      agreements: z.array(
+        z.object({
+          agreementId: z.string(),
+          supervisorId: z.string(),
+          supervisorName: z.string(),
+          description: z.string(),
+          beneficiary: z.string().nullable(),
+          amountCents: cents,
+          status: agreementStatus,
+        }),
+      ),
+      approvedAgreementsCents: cents,
+      totalCents: cents,
+    }),
+  ),
+  totalCents: cents,
+});
+
+export const sitePayrollReportSchema = z.object({
+  type: z.literal('site-payroll'),
+  ...reportHeader,
+  dates: z.array(z.string()),
+  sites: z.array(
+    z.object({
+      siteId: z.string().nullable(),
+      siteName: z.string().nullable(),
+      supervisorName: z.string().nullable(),
+      rows: z.array(
+        z.object({
+          workerName: z.string(),
+          alias: z.string().nullable(),
+          position: z.string(),
+          days: z.array(z.number().nullable()),
+          totalDays: z.number(),
+          weeklyWageCents: cents.nullable(),
+          wageCents: cents,
+          overtimeCents: cents,
+          payItemsCents: cents,
+          adjustmentsCents: cents,
+          totalCents: cents,
+        }),
+      ),
+      expenses: z.array(
+        z.object({
+          referenceNumber: z.string(),
+          category: z.string(),
+          description: z.string().nullable(),
+          amountCents: cents,
+          paymentMethod: z.string(),
+        }),
+      ),
+      payrollCents: cents,
+      expensesCents: cents,
+      costCents: cents,
+    }),
+  ),
+});
+
+export const envelopesReportSchema = z.object({
+  type: z.literal('envelopes'),
+  ...reportHeader,
+  envelopes: z.array(
+    z.object({
+      workerId: z.string(),
+      workerName: z.string(),
+      alias: z.string().nullable(),
+      siteId: z.string().nullable(),
+      siteName: z.string().nullable(),
+      envelopeCents: cents,
+    }),
+  ),
+  reimbursements: z.array(
+    z.object({ paidBy: z.string(), amountCents: cents, expenses: z.number().int() }),
+  ),
+  envelopesCents: cents,
+  reimbursementsCents: cents,
+  cashToWithdrawCents: cents,
+  /// What the payroll says; equal to cashToWithdrawCents unless something is wrong.
+  payrollCashToWithdrawCents: cents,
+});
+
+export const attendanceReportSchema = z.object({
+  type: z.literal('attendance'),
+  ...reportHeader,
+  dates: z.array(z.string()),
+  sites: z.array(
+    z.object({
+      siteId: z.string(),
+      siteName: z.string(),
+      supervisorName: z.string().nullable(),
+      rows: z.array(
+        z.object({
+          workerName: z.string(),
+          alias: z.string().nullable(),
+          position: z.string(),
+          days: z.array(
+            z.object({
+              value: z.number().nullable(),
+              punchIn: z.string().nullable(),
+              punchOut: z.string().nullable(),
+              signed: z.boolean(),
+            }),
+          ),
+          totalDays: z.number(),
+        }),
+      ),
+      transfers: z.array(
+        z.object({
+          date: z.string(),
+          workerName: z.string(),
+          position: z.string(),
+          fromSiteName: z.string().nullable(),
+          toSiteName: z.string(),
+          reason: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export const reportSchema = z.discriminatedUnion('type', [
+  summaryReportSchema,
+  sitePayrollReportSchema,
+  envelopesReportSchema,
+  attendanceReportSchema,
+]);

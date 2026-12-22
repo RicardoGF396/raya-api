@@ -7148,6 +7148,920 @@
         }
       }
     },
+    "/api/v1/weeks/{id}/reports/{type}": {
+      "get": {
+        "summary": "Los datos de un reporte impreso de la semana",
+        "description": "Sprint 6. `summary`: resumen por residente (obras numeradas con su costo, acuerdos con su estado y total general; solo los autorizados suman, BR-14) y el total de todos. `site-payroll`: nómina por obra con el valor de cada día. `envelopes`: un sobre por persona redondeado al peso (BR-15) y los reembolsos en sobre aparte; suman el efectivo a retirar (BR-13). `attendance`: asistencia por obra sin sueldos. Si la semana está cerrada, los montos son los guardados al cierre (BR-09).",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "type",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "site-payroll",
+                "envelopes",
+                "attendance"
+              ]
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El reporte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "summary"
+                            },
+                            "week": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "startsOn": {
+                                  "type": "string"
+                                },
+                                "endsOn": {
+                                  "type": "string"
+                                },
+                                "cutoffAt": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "closed"
+                                  ]
+                                },
+                                "pastCutoff": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "startsOn",
+                                "endsOn",
+                                "cutoffAt",
+                                "status",
+                                "pastCutoff"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "live",
+                                "closure"
+                              ]
+                            },
+                            "closedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "generatedAt": {
+                              "type": "string"
+                            },
+                            "supervisors": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "supervisorId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "supervisorName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "sites": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "number": {
+                                          "type": "integer"
+                                        },
+                                        "siteId": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "siteName": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "costCents": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "number",
+                                        "siteId",
+                                        "siteName",
+                                        "costCents"
+                                      ]
+                                    }
+                                  },
+                                  "sitesCents": {
+                                    "type": "integer"
+                                  },
+                                  "agreements": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "agreementId": {
+                                          "type": "string"
+                                        },
+                                        "supervisorId": {
+                                          "type": "string"
+                                        },
+                                        "supervisorName": {
+                                          "type": "string"
+                                        },
+                                        "description": {
+                                          "type": "string"
+                                        },
+                                        "beneficiary": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "amountCents": {
+                                          "type": "integer"
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "pending",
+                                            "approved",
+                                            "rejected"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "agreementId",
+                                        "supervisorId",
+                                        "supervisorName",
+                                        "description",
+                                        "beneficiary",
+                                        "amountCents",
+                                        "status"
+                                      ]
+                                    }
+                                  },
+                                  "approvedAgreementsCents": {
+                                    "type": "integer"
+                                  },
+                                  "totalCents": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "supervisorId",
+                                  "supervisorName",
+                                  "sites",
+                                  "sitesCents",
+                                  "agreements",
+                                  "approvedAgreementsCents",
+                                  "totalCents"
+                                ]
+                              }
+                            },
+                            "totalCents": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "week",
+                            "source",
+                            "closedAt",
+                            "generatedAt",
+                            "supervisors",
+                            "totalCents"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "site-payroll"
+                            },
+                            "week": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "startsOn": {
+                                  "type": "string"
+                                },
+                                "endsOn": {
+                                  "type": "string"
+                                },
+                                "cutoffAt": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "closed"
+                                  ]
+                                },
+                                "pastCutoff": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "startsOn",
+                                "endsOn",
+                                "cutoffAt",
+                                "status",
+                                "pastCutoff"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "live",
+                                "closure"
+                              ]
+                            },
+                            "closedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "generatedAt": {
+                              "type": "string"
+                            },
+                            "dates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "sites": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "siteId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "siteName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "supervisorName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "rows": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "workerName": {
+                                          "type": "string"
+                                        },
+                                        "alias": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "position": {
+                                          "type": "string"
+                                        },
+                                        "days": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "totalDays": {
+                                          "type": "number"
+                                        },
+                                        "weeklyWageCents": {
+                                          "type": [
+                                            "integer",
+                                            "null"
+                                          ]
+                                        },
+                                        "wageCents": {
+                                          "type": "integer"
+                                        },
+                                        "overtimeCents": {
+                                          "type": "integer"
+                                        },
+                                        "payItemsCents": {
+                                          "type": "integer"
+                                        },
+                                        "adjustmentsCents": {
+                                          "type": "integer"
+                                        },
+                                        "totalCents": {
+                                          "type": "integer"
+                                        }
+                                      },
+                                      "required": [
+                                        "workerName",
+                                        "alias",
+                                        "position",
+                                        "days",
+                                        "totalDays",
+                                        "weeklyWageCents",
+                                        "wageCents",
+                                        "overtimeCents",
+                                        "payItemsCents",
+                                        "adjustmentsCents",
+                                        "totalCents"
+                                      ]
+                                    }
+                                  },
+                                  "expenses": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "referenceNumber": {
+                                          "type": "string"
+                                        },
+                                        "category": {
+                                          "type": "string"
+                                        },
+                                        "description": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "amountCents": {
+                                          "type": "integer"
+                                        },
+                                        "paymentMethod": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "referenceNumber",
+                                        "category",
+                                        "description",
+                                        "amountCents",
+                                        "paymentMethod"
+                                      ]
+                                    }
+                                  },
+                                  "payrollCents": {
+                                    "type": "integer"
+                                  },
+                                  "expensesCents": {
+                                    "type": "integer"
+                                  },
+                                  "costCents": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "siteId",
+                                  "siteName",
+                                  "supervisorName",
+                                  "rows",
+                                  "expenses",
+                                  "payrollCents",
+                                  "expensesCents",
+                                  "costCents"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "week",
+                            "source",
+                            "closedAt",
+                            "generatedAt",
+                            "dates",
+                            "sites"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "envelopes"
+                            },
+                            "week": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "startsOn": {
+                                  "type": "string"
+                                },
+                                "endsOn": {
+                                  "type": "string"
+                                },
+                                "cutoffAt": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "closed"
+                                  ]
+                                },
+                                "pastCutoff": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "startsOn",
+                                "endsOn",
+                                "cutoffAt",
+                                "status",
+                                "pastCutoff"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "live",
+                                "closure"
+                              ]
+                            },
+                            "closedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "generatedAt": {
+                              "type": "string"
+                            },
+                            "envelopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "workerId": {
+                                    "type": "string"
+                                  },
+                                  "workerName": {
+                                    "type": "string"
+                                  },
+                                  "alias": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "siteId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "siteName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "envelopeCents": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "workerId",
+                                  "workerName",
+                                  "alias",
+                                  "siteId",
+                                  "siteName",
+                                  "envelopeCents"
+                                ]
+                              }
+                            },
+                            "reimbursements": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "paidBy": {
+                                    "type": "string"
+                                  },
+                                  "amountCents": {
+                                    "type": "integer"
+                                  },
+                                  "expenses": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "paidBy",
+                                  "amountCents",
+                                  "expenses"
+                                ]
+                              }
+                            },
+                            "envelopesCents": {
+                              "type": "integer"
+                            },
+                            "reimbursementsCents": {
+                              "type": "integer"
+                            },
+                            "cashToWithdrawCents": {
+                              "type": "integer"
+                            },
+                            "payrollCashToWithdrawCents": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "week",
+                            "source",
+                            "closedAt",
+                            "generatedAt",
+                            "envelopes",
+                            "reimbursements",
+                            "envelopesCents",
+                            "reimbursementsCents",
+                            "cashToWithdrawCents",
+                            "payrollCashToWithdrawCents"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "const": "attendance"
+                            },
+                            "week": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "startsOn": {
+                                  "type": "string"
+                                },
+                                "endsOn": {
+                                  "type": "string"
+                                },
+                                "cutoffAt": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "closed"
+                                  ]
+                                },
+                                "pastCutoff": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "startsOn",
+                                "endsOn",
+                                "cutoffAt",
+                                "status",
+                                "pastCutoff"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "live",
+                                "closure"
+                              ]
+                            },
+                            "closedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "generatedAt": {
+                              "type": "string"
+                            },
+                            "dates": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "sites": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "siteId": {
+                                    "type": "string"
+                                  },
+                                  "siteName": {
+                                    "type": "string"
+                                  },
+                                  "supervisorName": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "rows": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "workerName": {
+                                          "type": "string"
+                                        },
+                                        "alias": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "position": {
+                                          "type": "string"
+                                        },
+                                        "days": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "value": {
+                                                "type": [
+                                                  "number",
+                                                  "null"
+                                                ]
+                                              },
+                                              "punchIn": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "punchOut": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "signed": {
+                                                "type": "boolean"
+                                              }
+                                            },
+                                            "required": [
+                                              "value",
+                                              "punchIn",
+                                              "punchOut",
+                                              "signed"
+                                            ]
+                                          }
+                                        },
+                                        "totalDays": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "workerName",
+                                        "alias",
+                                        "position",
+                                        "days",
+                                        "totalDays"
+                                      ]
+                                    }
+                                  },
+                                  "transfers": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "date": {
+                                          "type": "string"
+                                        },
+                                        "workerName": {
+                                          "type": "string"
+                                        },
+                                        "position": {
+                                          "type": "string"
+                                        },
+                                        "fromSiteName": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "toSiteName": {
+                                          "type": "string"
+                                        },
+                                        "reason": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "date",
+                                        "workerName",
+                                        "position",
+                                        "fromSiteName",
+                                        "toSiteName",
+                                        "reason"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "siteId",
+                                  "siteName",
+                                  "supervisorName",
+                                  "rows",
+                                  "transfers"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "week",
+                            "source",
+                            "closedAt",
+                            "generatedAt",
+                            "dates",
+                            "sites"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/export": {
+      "get": {
+        "summary": "La semana en Excel",
+        "description": "Sprint 6. Un .xlsx con el resumen general, la hoja Resumen de cada residente (número, obra y total; acuerdos con su estado; total general) y una pestaña por obra con la nómina y los gastos. Mismas cifras que los PDF.",
+        "tags": [
+          "payroll"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El archivo",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workers/search": {
       "get": {
         "summary": "Buscar a una persona por parte de su nombre",

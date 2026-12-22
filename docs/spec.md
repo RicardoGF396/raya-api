@@ -263,7 +263,7 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `GET /pay-items?weekId=` · `POST /pay-items` · `POST /pay-items/:id/cancel` | Conceptos por persona de una semana | BR-10 |
 | `GET /agreements?weekId=` · `POST /agreements` · `POST /agreements/:id/cancel` | Acuerdos de una semana por residente | BR-14 |
 | `POST /agreements/:id/decide` | Marca un acuerdo como aprobado o rechazado | BR-14 |
-| `GET /weeks/:id/reports/:type` | Datos listos para cada PDF | Sprint 6 |
+| `GET /weeks/:id/reports/:type` | Datos listos para cada PDF: `summary`, `site-payroll`, `envelopes`, `attendance` | BR-13, BR-14, BR-15 |
 | `GET /weeks/:id/export` | Excel con el formato de la hoja Resumen actual | Sprint 6 |
 
 Además, `sites`, `supervisors` y `workers` tienen su CRUD: `GET` de lista y detalle, `POST`, `PATCH` y una baja que marca como inactivo sin borrar. Gastos, conceptos y acuerdos no se dan de baja: se cancelan con motivo. Cada escritura guarda su historial en la misma transacción.
@@ -467,6 +467,16 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 | Nómina por obra | Persona, puesto, días por día de la semana, sueldo, conceptos, gastos y total, como las pestañas actuales |
 | Lista de sobres | Persona, obra al cierre, monto redondeado y efectivo total a retirar |
 | Asistencia para el residente | Días, movimientos, horas de entrada y salida y firmas, sin sueldos |
+
+**Decisiones del sprint** *(supuestos mientras Normis no diga otra cosa)*:
+- Los reportes salen del mismo cálculo de la nómina; una semana cerrada usa la copia guardada al cierre. No hay vistas SQL.
+- Resumen por residente: sus obras numeradas en orden alfabético con su costo (BR-13); después sus acuerdos con su estado. El total general suma las obras y los acuerdos autorizados; los pendientes y rechazados se muestran sin sumar (BR-14). Las obras sin residente van en un grupo aparte.
+- Resumen general: el total de cada residente, y la suma de todos.
+- Lista de sobres: un sobre por persona, redondeado al peso (BR-15), con la obra del último día que trabajó. Los reembolsos en efectivo van en un sobre aparte por cada persona que pagó, en centavos exactos, para que sobres más reembolsos den justo el efectivo a retirar (BR-13).
+- Asistencia para el residente: por obra, sin sueldos; días, movimientos, horas de entrada y salida y si el día se firmó. La imagen de la firma no se imprime.
+- Los PDF se generan desde páginas de impresión en tamaño carta con "Guardar como PDF" del navegador; no se agrega una librería de PDF.
+- El Excel se arma con `exceljs`, que da formato (negritas, bordes, moneda); SheetJS se queda solo para importar.
+- Falta la foto de la hoja Resumen impresa; mientras tanto el formato sigue la descripción de esta sección.
 
 **Listo cuando:** el resumen de un residente se parece a la hoja actual lo suficiente para que Normis lo acepte, y el total de sobres más gastos en efectivo coincide con el efectivo a retirar.
 
