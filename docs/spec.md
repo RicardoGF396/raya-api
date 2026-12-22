@@ -492,6 +492,8 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 
 **Listo cuando:** Normis captura una semana sola y los totales coinciden con su Excel.
 
+**Conciliación de la semana del 14 al 20 de diciembre (hecha):** se leyeron los cinco archivos y se recalculó cada fila con las reglas de Raya, sin escribir en la base. 291 filas coinciden al centavo; las 35 restantes difieren solo por el apoyo de pasaje, que en dos archivos va en una columna aparte, fuera del TOTAL A PAGAR, y que Raya suma al sobre. Sin el pasaje, el sueldo coincide en todas las filas. El detalle, con nombres reales, vive fuera de los repositorios. Queda como regla pendiente (ver preguntas abiertas).
+
 ### Semana de bugs (3 h)
 
 Siete días desde la entrega. Se corrige lo que no funcione como dice este documento. Los errores de cálculo se corrigen aunque se pase de las 3 horas. Las funciones nuevas se cotizan aparte.
@@ -507,6 +509,7 @@ Las tres primeras cambian el cálculo; conviene cerrarlas antes del sprint 4.
 | Un residente aparece con sueldo en varias obras. ¿Cobra en cada una o se reparte? | Cada aparición es una línea de pago y se paga |
 | ¿El sobre lleva centavos o se redondea? | Al peso más cercano |
 | ¿Qué son las pestañas de "Extras" y cómo se calculan sus montos? | Montos fijos capturados a mano como concepto "extra" |
+| ¿El apoyo de pasaje entra en el sobre? En dos archivos va fuera del TOTAL A PAGAR | Raya lo suma al sobre como concepto; diferencia de $14,659 en la semana del 14 al 20 |
 | ¿Cómo se pagan las horas extra? | Se captura el monto a mano |
 | ¿Cuántas horas de jornada cuentan como medio día? | Menos de 5 horas |
 | Si alguien firma entrada y salida el sábado con jornada completa, ¿cuenta 1 o ½? | 1, como cualquier día (BR-17) |
