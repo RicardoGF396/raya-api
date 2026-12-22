@@ -160,7 +160,7 @@ async function findPendings(
   );
 
   const expenses = await db.expense.aggregate({
-    where: { weekId: week.id, status: 'pending' },
+    where: { weekId: week.id, status: 'pending', cancelledAt: null },
     _count: { _all: true },
     _sum: { amountCents: true },
   });
@@ -172,7 +172,7 @@ async function findPendings(
     });
   }
   const agreements = await db.agreement.aggregate({
-    where: { weekId: week.id, status: 'pending' },
+    where: { weekId: week.id, status: 'pending', cancelledAt: null },
     _count: { _all: true },
     _sum: { amountCents: true },
   });

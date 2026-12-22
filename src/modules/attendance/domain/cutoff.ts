@@ -74,3 +74,16 @@ export function businessClock(instant: Date, timeZone = BUSINESS_TIME_ZONE): { d
   const field = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
   return { date: `${field('year')}-${field('month')}-${field('day')}`, hour: Number(field('hour')) };
 }
+
+/**
+ * BR-07: the week something recorded at `now` belongs to. Until Friday's noon cutoff it is this
+ * week; after it, the next one, marked as late. Saturday and Sunday are already past the cutoff.
+ */
+export function landingWeek(now: Date): { weekStart: string; isLate: boolean } {
+  const today = new Date(`${businessClock(now).date}T00:00:00.000Z`);
+  today.setUTCDate(today.getUTCDate() - ((today.getUTCDay() + 6) % 7));
+  const monday = today.toISOString().slice(0, 10);
+  if (!isLate(cutoffFor(monday), now)) return { weekStart: monday, isLate: false };
+  today.setUTCDate(today.getUTCDate() + 7);
+  return { weekStart: today.toISOString().slice(0, 10), isLate: true };
+}

@@ -40,14 +40,14 @@ export async function gatherPayrollInput(db: Db, weekId: string): Promise<Payrol
     where: {
       OR: [
         { attendance: { some: { weekId } } },
-        { payItems: { some: { weekId } } },
+        { payItems: { some: { weekId, cancelledAt: null } } },
         { adjustments: { some: { targetWeekId: weekId } } },
       ],
     },
     include: {
       worker: { select: { id: true, fullName: true, alias: true } },
       attendance: { where: { weekId }, select: { siteId: true, value: true, overtimeCents: true } },
-      payItems: { where: { weekId }, select: { siteId: true, type: true, amountCents: true } },
+      payItems: { where: { weekId, cancelledAt: null }, select: { siteId: true, type: true, amountCents: true } },
       adjustments: {
         where: { targetWeekId: weekId },
         select: { siteId: true, days: true, amountCents: true },
@@ -64,12 +64,14 @@ export async function gatherPayrollInput(db: Db, weekId: string): Promise<Payrol
     orderBy: [{ worker: { fullName: 'asc' } }, { position: 'asc' }],
   });
 
+  // Cancelled records stop counting. Expenses count before they are reviewed, so the cash to
+  // withdraw is never short; closing asks for the review (Sprint 5).
   const expenses = await db.expense.findMany({
-    where: { weekId },
+    where: { weekId, cancelledAt: null },
     select: { siteId: true, amountCents: true, paymentMethod: true },
   });
   const agreements = await db.agreement.findMany({
-    where: { weekId },
+    where: { weekId, cancelledAt: null },
     select: { supervisorId: true, amountCents: true, status: true },
   });
 

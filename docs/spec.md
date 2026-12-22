@@ -210,9 +210,9 @@ Tablas en Postgres, definidas en `raya-api/prisma/schema.prisma` y migradas con 
 | `access_link_sites` | access_link_id, site_id | Qué obras puede capturar cada link |
 | `punches` | id, pay_line_id, site_id, date, type (`in`, `out`), server_time, signature_path, access_link_id, device | Firmas de entrada y salida (BR-17) |
 | `transfers` | id, pay_line_id, from_site_id, to_site_id, effective_date, reason | Mueve los días siguientes |
-| `pay_items` | id, week_id, pay_line_id, site_id, type, amount_cents, reason | BR-10; `shortage` en negativo |
-| `expenses` | id, week_id, site_id, reference_number, category, description, amount_cents, paid_by, payment_method, status, is_late | Folio único y consecutivo (BR-11) |
-| `agreements` | id, week_id, supervisor_id, description, amount_cents, beneficiary, status (`pending`, `approved`, `rejected`), decided_by, decided_at | BR-14 |
+| `pay_items` | id, week_id, pay_line_id, site_id, type, amount_cents, reason, cancelled_at, cancel_reason | BR-10; el monto se guarda positivo y el faltante resta al calcular |
+| `expenses` | id, week_id, site_id, reference_number, category, description, amount_cents, paid_by, payment_method, status, is_late, cancelled_at, cancel_reason | Folio `G-0001` de una secuencia de Postgres: único, consecutivo y nunca reutilizado (BR-11) |
+| `agreements` | id, week_id, supervisor_id, description, amount_cents, beneficiary, status (`pending`, `approved`, `rejected`), decided_by, decided_at, cancelled_at, cancel_reason | BR-14 |
 | `adjustments` | id, pay_line_id, site_id, source_week_id, target_week_id, kind (falta del sábado o corrección), days, amount_cents, reason. Una falta del sábado se descuenta una sola vez por línea y semana | BR-08 y BR-09 |
 | `week_closures` | id, week_id, closed_at, snapshot (jsonb) | Copia fija de todos los montos al cerrar |
 | `audit_log` | id, table_name, record_id, action, before, after, reason, user_id, created_at | Lo escribe el servicio de historial en la misma transacción (BR-16) |
@@ -258,11 +258,15 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `POST /weeks/:id/close` | Valida pendientes, guarda la copia en `week_closures` y bloquea la semana | BR-09 |
 | `GET /weeks/:id/saturday` | Quién tenía contado el sábado de una semana cerrada y si ya se confirmó su falta | BR-08 |
 | `POST /weeks/:id/confirm-saturday` | Registra faltas del sábado y crea ajustes | BR-08 |
+| `GET /expenses?weekId=` · `POST /expenses` · `PATCH /expenses/:id` | Gastos de una semana; alta con folio; edición mientras no esté revisado | BR-11, BR-12 |
+| `POST /expenses/:id/review` · `POST /expenses/:id/cancel` | Marca un gasto como revisado; lo cancela con motivo sin liberar su folio | BR-11 |
+| `GET /pay-items?weekId=` · `POST /pay-items` · `POST /pay-items/:id/cancel` | Conceptos por persona de una semana | BR-10 |
+| `GET /agreements?weekId=` · `POST /agreements` · `POST /agreements/:id/cancel` | Acuerdos de una semana por residente | BR-14 |
 | `POST /agreements/:id/decide` | Marca un acuerdo como aprobado o rechazado | BR-14 |
 | `GET /weeks/:id/reports/:type` | Datos listos para cada PDF | Sprint 6 |
 | `GET /weeks/:id/export` | Excel con el formato de la hoja Resumen actual | Sprint 6 |
 
-Además, `sites`, `supervisors`, `workers`, `expenses`, `pay-items` y `agreements` tienen su CRUD: `GET` de lista y detalle, `POST`, `PATCH` y un `DELETE` que marca como inactivo sin borrar. Cada escritura guarda su historial en la misma transacción.
+Además, `sites`, `supervisors` y `workers` tienen su CRUD: `GET` de lista y detalle, `POST`, `PATCH` y una baja que marca como inactivo sin borrar. Gastos, conceptos y acuerdos no se dan de baja: se cancelan con motivo. Cada escritura guarda su historial en la misma transacción.
 
 ---
 
@@ -428,13 +432,22 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 - Validaciones de gastos: monto mayor a cero, obra activa, categoría y forma de pago obligatorias.
 - Folio consecutivo con formato `G-0001`, generado por una secuencia de Postgres; nunca se reutiliza.
 - `POST /agreements/:id/decide` guarda quién decidió y cuándo.
-- Las vistas `v_site_totals` y `v_supervisor_summary` incluyen gastos revisados, conceptos y acuerdos aprobados.
+- El costo por obra incluye gastos, conceptos y ajustes; los acuerdos aprobados se pagan aparte (ver decisiones).
 
 **raya-web**
 - **Gastos:** captura rápida con obra, categoría, monto, quién pagó, forma de pago y motivo. Al guardar, muestra el folio en grande para escribirlo en el ticket.
 - Lista por semana con filtros por residente, obra y estado, búsqueda por folio y botón para marcar como revisado.
-- **Conceptos por persona** desde la matriz: apoyo de pasaje, bono, reposición, faltante y extra.
+- **Conceptos por persona** desde la nómina de la semana: apoyo de pasaje, bono, reposición, faltante y extra.
 - **Acuerdos:** alta por residente con descripción, monto y beneficiario; estado pendiente, autorizado o rechazado.
+
+**Decisiones del sprint** *(supuestos mientras Normis no diga otra cosa)*:
+- Gastos, conceptos y acuerdos nunca se borran: se cancelan con motivo y dejan de sumar. Un gasto cancelado conserva su folio, porque ya está escrito en un ticket.
+- Un gasto o acuerdo cae en la semana de hoy; después del corte del viernes a las 12:00, en la siguiente, marcado como tardío (BR-07). Un concepto se captura en la semana que se está viendo, mientras esté abierta.
+- Un gasto revisado ya no se edita. Si estaba mal, se cancela y se captura otro con folio nuevo.
+- La decisión de un acuerdo se puede cambiar mientras su semana siga abierta; cada cambio queda en el historial con quién y cuándo.
+- La nómina preliminar cuenta todos los gastos no cancelados, revisados o no, para que el efectivo a retirar no salga corto; el cierre pide revisarlos.
+- No hay vistas SQL de totales: el costo por obra y el resumen por residente salen del mismo cálculo en `payroll/domain`, para que el redondeo viva en un solo lugar.
+- Los conceptos se capturan desde la nómina de la semana (pantalla Semanas), donde ya está su columna.
 
 **Listo cuando:** cada gasto tiene un folio único; uno pagado por la empresa suma al costo pero no al efectivo; uno registrado después del corte cae en la semana siguiente; un acuerdo rechazado no se paga y sigue visible.
 
