@@ -41,13 +41,13 @@ describe('the matrix at a site that captures on the phone', () => {
       payLine('a', SITE, {
         attendance: [{ date: day('2026-12-21'), siteId: ELSEWHERE, value: new Prisma.Decimal(1), overtimeCents: 0, source: 'paper', isLate: false }],
         punches: [
-          { id: 'in-a', date: day('2026-12-21'), type: 'in', serverTime: new Date('2026-12-21T14:00:00Z') },
-          { id: 'out-a', date: day('2026-12-21'), type: 'out', serverTime: new Date('2026-12-21T23:00:00Z') },
+          { id: 'in-a', siteId: SITE, date: day('2026-12-21'), type: 'in', serverTime: new Date('2026-12-21T14:00:00Z') },
+          { id: 'out-a', siteId: SITE, date: day('2026-12-21'), type: 'out', serverTime: new Date('2026-12-21T23:00:00Z') },
         ],
       }),
       // Belongs to the other site, signed in here at 5:30 and never out.
       payLine('b', ELSEWHERE, {
-        punches: [{ id: 'in-b', date: day('2026-12-22'), type: 'in', serverTime: new Date('2026-12-22T11:30:00Z') }],
+        punches: [{ id: 'in-b', siteId: SITE, date: day('2026-12-22'), type: 'in', serverTime: new Date('2026-12-22T11:30:00Z') }],
       }),
     ]);
 

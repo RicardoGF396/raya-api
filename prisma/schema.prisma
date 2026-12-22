@@ -149,6 +149,7 @@ model Site {
   expenses        Expense[]
   adjustments     Adjustment[]
   accessLinkSites AccessLinkSite[]
+  reviews         SiteWeekReview[]
 
   @@unique([name])
   @@index([supervisorId])
@@ -176,6 +177,19 @@ model Worker {
   /// trigram index over it answers "juan per" without any per-query normalization in the database.
   @@index([nameKey(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("workers")
+}
+
+/// The catalog of puestos: what the position picker offers. A pay line keeps the name as text
+/// (its history reads it as it was), and pay lines match an entry by `nameKey`, so "Albañil" and
+/// "ALBAÑIL " are the same puesto. Renaming one renames it on every pay line that has it.
+model Position {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  nameKey   String   @unique @map("name_key")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("positions")
 }
 
 /// One paid position (BR-04). A worker may hold several.
@@ -244,9 +258,10 @@ model Week {
   payItems          PayItem[]
   expenses          Expense[]
   agreements        Agreement[]
-  adjustmentsSource Adjustment[] @relation("adjustment_source_week")
-  adjustmentsTarget Adjustment[] @relation("adjustment_target_week")
+  adjustmentsSource Adjustment[]     @relation("adjustment_source_week")
+  adjustmentsTarget Adjustment[]     @relation("adjustment_target_week")
   closure           WeekClosure?
+  siteReviews       SiteWeekReview[]
 
   @@index([status])
   @@map("weeks")
@@ -278,18 +293,35 @@ model Attendance {
   @@map("attendance")
 }
 
+/// Someone checked this site's week. Current only while nothing in it changed afterwards.
+model SiteWeekReview {
+  weekId     String   @map("week_id") @db.Uuid
+  siteId     String   @map("site_id") @db.Uuid
+  reviewedAt DateTime @map("reviewed_at")
+  reviewedBy String?  @map("reviewed_by") @db.Uuid
+
+  week Week @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  site Site @relation(fields: [siteId], references: [id], onDelete: Restrict)
+
+  @@id([weekId, siteId])
+  @@map("site_week_reviews")
+}
+
 // ---------------------------------------------------------------- on-site capture (sprint 3B)
 
 model AccessLink {
-  id         String         @id @default(uuid()) @db.Uuid
-  holderName String         @map("holder_name")
-  role       AccessLinkRole
-  /// SHA-256 of the 32 byte token. The token itself is shown once and never stored.
-  tokenHash  String         @unique @map("token_hash")
-  active     Boolean        @default(true)
-  lastUsedAt DateTime?      @map("last_used_at")
-  createdAt  DateTime       @default(now()) @map("created_at")
-  updatedAt  DateTime       @updatedAt @map("updated_at")
+  id              String         @id @default(uuid()) @db.Uuid
+  holderName      String         @map("holder_name")
+  role            AccessLinkRole
+  /// SHA-256 of the 32 byte token: how a request finds its link.
+  tokenHash       String         @unique @map("token_hash")
+  /// The token encrypted with ACCESS_LINK_KEY (AES-256-GCM), so Normis can see the link again.
+  /// Null for links made before it, or while the key is not set: those are shown only once.
+  tokenCiphertext String?        @map("token_ciphertext")
+  active          Boolean        @default(true)
+  lastUsedAt      DateTime?      @map("last_used_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
 
   sites       AccessLinkSite[]
   punches     Punch[]

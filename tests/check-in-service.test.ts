@@ -20,7 +20,7 @@ const db = {
   accessLinkRateWindow: { deleteMany: vi.fn() },
   payLine: { findUnique: vi.fn(), findMany: vi.fn() },
   week: { findUnique: vi.fn() },
-  punch: { findUnique: vi.fn(), findMany: vi.fn() },
+  punch: { findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn(async () => 0) },
   $queryRaw: vi.fn(),
   $disconnect: vi.fn(),
   $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -46,7 +46,12 @@ const OTHER_SITE = '00000000-0000-4000-8000-0000000000b2';
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-const link = { id: LINK, holderName: 'Encargado Ficticio', role: 'foreman' as const, sites: [{ id: SITE, name: 'Obra Uno' }] };
+const link = {
+  id: LINK,
+  holderName: 'Encargado Ficticio',
+  role: 'foreman' as const,
+  sites: [{ id: SITE, name: 'Obra Uno' }],
+};
 // Monday 21 December 2026: 8:00 and 17:00 in Mexico.
 const MORNING = new Date('2026-12-21T14:00:00.000Z');
 const EVENING = new Date('2026-12-21T23:00:00.000Z');
@@ -60,7 +65,8 @@ function resetAll() {
         if (model !== db.$transaction) vi.mocked(model).mockReset();
         continue;
       }
-      for (const method of Object.values(model as Record<string, ReturnType<typeof vi.fn>>)) method.mockReset();
+      for (const method of Object.values(model as Record<string, ReturnType<typeof vi.fn>>))
+        method.mockReset();
     }
   }
   openWeek.mockReset();
@@ -68,7 +74,13 @@ function resetAll() {
 
 beforeEach(() => {
   resetAll();
-  db.payLine.findUnique.mockResolvedValue({ id: LINE, active: true, worker: { fullName: 'Juan Prueba', active: true } });
+  db.payLine.findUnique.mockResolvedValue({
+    id: LINE,
+    active: true,
+    homeSiteId: SITE,
+    transfers: [],
+    worker: { fullName: 'Juan Prueba', active: true },
+  });
   db.week.findUnique.mockResolvedValue(null);
   db.punch.findUnique.mockResolvedValue(null);
   db.payLine.findMany.mockResolvedValue([
@@ -80,7 +92,10 @@ beforeEach(() => {
       transfers: [],
     },
   ]);
-  tx.punch.create.mockImplementation(async ({ data }: { data: { type: string } }) => ({ id: `punch-${data.type}`, ...data }));
+  tx.punch.create.mockImplementation(async ({ data }: { data: { type: string } }) => ({
+    id: `punch-${data.type}`,
+    ...data,
+  }));
   tx.attendance.upsert.mockResolvedValue({ id: 'att-1' });
   openWeek.mockResolvedValue({
     week: { id: 'week-1', status: 'open', cutoffAt: '2026-12-25T18:00:00.000Z' },
@@ -93,7 +108,9 @@ beforeEach(() => {
 
 async function runMiddleware(token: string | undefined) {
   const headers: Record<string, string> = {};
-  const req = { header: (name: string) => (name === 'x-access-token' ? token : undefined) } as never;
+  const req = {
+    header: (name: string) => (name === 'x-access-token' ? token : undefined),
+  } as never;
   const res = { setHeader: (name: string, value: string) => (headers[name] = value) } as never;
   const next = vi.fn();
   await requireAccessLink(req, res, next);
@@ -125,7 +142,9 @@ describe('the capture link token', () => {
   it('is looked up by its hash, never by the token itself', async () => {
     db.accessLink.findUnique.mockResolvedValue(null);
     await runMiddleware(token);
-    expect(db.accessLink.findUnique.mock.calls[0]![0].where).toEqual({ tokenHash: hashAccessToken(token) });
+    expect(db.accessLink.findUnique.mock.calls[0]![0].where).toEqual({
+      tokenHash: hashAccessToken(token),
+    });
   });
 
   it('stops working the moment the link is deactivated', async () => {
@@ -154,43 +173,109 @@ describe('the capture link token', () => {
 // ------------------------------------------------------------------ signatures
 
 describe('signing in', () => {
+  it('refuses someone who is not on the site’s list today: the phone only records it', async () => {
+    db.payLine.findUnique.mockResolvedValue({
+      id: LINE,
+      active: true,
+      homeSiteId: OTHER_SITE,
+      transfers: [],
+      worker: { fullName: 'Juan Prueba', active: true },
+    });
+    db.punch.count.mockResolvedValue(0);
+    await expect(
+      punchIn(
+        link,
+        { siteId: SITE, payLineId: LINE, signature: PNG },
+        { device: 'test', now: MORNING },
+      ),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: expect.stringContaining('no está en la lista'),
+    });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it('stores the signature, then the punch at the server time, with its audit entry', async () => {
-    db.punch.findMany.mockResolvedValue([{ payLineId: LINE, type: 'in', serverTime: MORNING, payLine: { position: 'Albañil', worker: { fullName: 'Juan Prueba', alias: null } } }]);
-    const result = await punchIn(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: 'test', now: MORNING });
+    db.punch.findMany.mockResolvedValue([
+      {
+        payLineId: LINE,
+        type: 'in',
+        serverTime: MORNING,
+        payLine: { position: 'Albañil', worker: { fullName: 'Juan Prueba', alias: null } },
+      },
+    ]);
+    const result = await punchIn(
+      link,
+      { siteId: SITE, payLineId: LINE, signature: PNG },
+      { device: 'test', now: MORNING },
+    );
 
     const path = storage.uploadSignature.mock.calls[0]![0] as string;
     expect(path).toMatch(new RegExp(`^${SITE}/2026-12-21/${LINE}-in-[0-9a-f-]{36}\\.png$`));
-    expect(tx.punch.create.mock.calls[0]![0].data).toMatchObject({ type: 'in', serverTime: MORNING, accessLinkId: LINK, date: DAY });
+    expect(tx.punch.create.mock.calls[0]![0].data).toMatchObject({
+      type: 'in',
+      serverTime: MORNING,
+      accessLinkId: LINK,
+      date: DAY,
+    });
     expect(tx.auditLog.createMany).toHaveBeenCalledOnce();
     expect(result.person.status).toBe('in');
   });
 
   it('refuses a site outside the link', async () => {
-    await expect(punchIn(link, { siteId: OTHER_SITE, payLineId: LINE, signature: PNG }, { device: null, now: MORNING })).rejects.toMatchObject({ status: 403 });
+    await expect(
+      punchIn(
+        link,
+        { siteId: OTHER_SITE, payLineId: LINE, signature: PNG },
+        { device: null, now: MORNING },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
     expect(storage.uploadSignature).not.toHaveBeenCalled();
   });
 
   it('refuses a signature that is not a PNG before storing anything', async () => {
     const jpeg = `data:image/png;base64,${Buffer.from([0xff, 0xd8, 0xff, ...new Array(40).fill(1)]).toString('base64')}`;
-    await expect(punchIn(link, { siteId: SITE, payLineId: LINE, signature: jpeg }, { device: null, now: MORNING })).rejects.toMatchObject({ status: 422 });
+    await expect(
+      punchIn(
+        link,
+        { siteId: SITE, payLineId: LINE, signature: jpeg },
+        { device: null, now: MORNING },
+      ),
+    ).rejects.toMatchObject({ status: 422 });
     expect(storage.uploadSignature).not.toHaveBeenCalled();
   });
 
   it('refuses a second entry the same day', async () => {
     db.punch.findUnique.mockResolvedValue({ id: 'punch-in' });
-    await expect(punchIn(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: NOON })).rejects.toMatchObject({ status: 409 });
+    await expect(
+      punchIn(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: NOON }),
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it('removes the stored signature when the punch cannot be saved', async () => {
-    tx.punch.create.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }));
+    tx.punch.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }),
+    );
     storage.removeSignature.mockResolvedValue(undefined);
-    await expect(punchIn(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: MORNING })).rejects.toMatchObject({ status: 409 });
+    await expect(
+      punchIn(
+        link,
+        { siteId: SITE, payLineId: LINE, signature: PNG },
+        { device: null, now: MORNING },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
     expect(storage.removeSignature).toHaveBeenCalledWith(storage.uploadSignature.mock.calls[0]![0]);
   });
 
   it('refuses a closed week (BR-09)', async () => {
     db.week.findUnique.mockResolvedValue({ id: 'week-1', status: 'closed' });
-    await expect(punchIn(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: MORNING })).rejects.toBeInstanceOf(AppError);
+    await expect(
+      punchIn(
+        link,
+        { siteId: SITE, payLineId: LINE, signature: PNG },
+        { device: null, now: MORNING },
+      ),
+    ).rejects.toBeInstanceOf(AppError);
   });
 });
 
@@ -206,7 +291,13 @@ describe('signing out', () => {
 
   it('needs an entry first', async () => {
     db.punch.findMany.mockResolvedValue([]);
-    await expect(punchOut(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: EVENING })).rejects.toMatchObject({ status: 409 });
+    await expect(
+      punchOut(
+        link,
+        { siteId: SITE, payLineId: LINE, signature: PNG },
+        { device: null, now: EVENING },
+      ),
+    ).rejects.toMatchObject({ status: 409 });
   });
 
   it('writes a full day after nine hours, as a signature, locking the pay line first (BR-17, BR-03)', async () => {
@@ -214,25 +305,49 @@ describe('signing out', () => {
     tx.$queryRaw.mockImplementation(async () => order.push('lock'));
     tx.attendance.findMany.mockImplementation(async () => (order.push('read'), []));
 
-    const result = await punchOut(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: EVENING });
+    const result = await punchOut(
+      link,
+      { siteId: SITE, payLineId: LINE, signature: PNG },
+      { device: null, now: EVENING },
+    );
 
     expect(result).toMatchObject({ dayValue: 1, recorded: true });
     expect(order).toEqual(['lock', 'read']);
-    expect(tx.attendance.upsert.mock.calls[0]![0].create).toMatchObject({ value: 1, source: 'signature', isLate: false, weekId: 'week-1' });
+    expect(tx.attendance.upsert.mock.calls[0]![0].create).toMatchObject({
+      value: 1,
+      source: 'signature',
+      isLate: false,
+      weekId: 'week-1',
+    });
     expect(openWeek).toHaveBeenCalledWith('2026-12-21', expect.objectContaining({ userId: null }));
   });
 
   it('proposes half a day under five hours (BR-17)', async () => {
-    const result = await punchOut(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: NOON });
+    const result = await punchOut(
+      link,
+      { siteId: SITE, payLineId: LINE, signature: PNG },
+      { device: null, now: NOON },
+    );
     expect(result.dayValue).toBe(0.5);
     expect(tx.attendance.upsert.mock.calls[0]![0].create.value).toBe(0.5);
   });
 
   it('keeps the signatures but leaves the day to Normis when it would pass 1 between sites (BR-03)', async () => {
     tx.attendance.findMany.mockResolvedValue([
-      { payLineId: LINE, date: DAY, siteId: OTHER_SITE, value: new Prisma.Decimal(1), isLate: false, source: 'paper' },
+      {
+        payLineId: LINE,
+        date: DAY,
+        siteId: OTHER_SITE,
+        value: new Prisma.Decimal(1),
+        isLate: false,
+        source: 'paper',
+      },
     ]);
-    const result = await punchOut(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: EVENING });
+    const result = await punchOut(
+      link,
+      { siteId: SITE, payLineId: LINE, signature: PNG },
+      { device: null, now: EVENING },
+    );
 
     expect(result).toMatchObject({ dayValue: 1, recorded: false });
     expect(tx.punch.create).toHaveBeenCalledOnce();
@@ -245,7 +360,11 @@ describe('signing out', () => {
     db.punch.findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
       'payLineId' in where ? punchedIn(new Date('2026-12-26T14:00:00.000Z')) : [],
     );
-    await punchOut(link, { siteId: SITE, payLineId: LINE, signature: PNG }, { device: null, now: saturday });
+    await punchOut(
+      link,
+      { siteId: SITE, payLineId: LINE, signature: PNG },
+      { device: null, now: saturday },
+    );
     expect(tx.attendance.upsert.mock.calls[0]![0].create.isLate).toBe(true);
   });
 });

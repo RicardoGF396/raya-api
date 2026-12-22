@@ -111,7 +111,7 @@ Encargados y residentes registran la asistencia desde su celular, con firma de e
 2. El link abre la captura del día sin contraseña. No muestra sueldos ni otras obras, y Normis puede desactivarlo en cualquier momento.
 3. Al llegar, se elige a la persona, firma en la pantalla y queda la hora de entrada.
 4. Al salir, firma otra vez y queda la hora de salida.
-5. Si llega alguien que no está en la lista, se agrega buscándolo por nombre y Normis lo revisa.
+5. El celular solo registra a quien está en la lista de la obra ese día (por su obra y sus movimientos). Si llega alguien que no está, el administrador registra el movimiento o lo agrega antes de que firme; mientras, se anota en papel.
 6. Cada firma guarda quién capturó, desde qué link, la hora del servidor y el dispositivo.
 
 Las firmas se guardan como imágenes PNG de pocos KB en el bucket privado `signatures`. Los días que se registren en papel, Normis los captura a mano y quedan con `source = paper`.
@@ -206,7 +206,7 @@ Tablas en Postgres, definidas en `raya-api/prisma/schema.prisma` y migradas con 
 | `weekly_wages` | id, pay_line_id, amount_cents, effective_week_id, authorized_by, authorized_at, reason | Nunca se edita: se agrega uno nuevo (BR-06) |
 | `weeks` | id, starts_on, cutoff_at, status (`open`, `closed`) | Una fila por semana |
 | `attendance` | id, week_id, pay_line_id, date, site_id, value, overtime_hours, overtime_cents, source (`signature`, `manual`, `paper`) | Única por línea, fecha y obra |
-| `access_links` | id, holder_name, role (`foreman`, `supervisor`), token_hash, active, last_used_at | Un link por persona; el token no se guarda en claro |
+| `access_links` | id, holder_name, role (`foreman`, `supervisor`), token_hash, token_ciphertext, active, last_used_at | Un link por persona; el token nunca se guarda en claro: su hash sirve para encontrarlo y una copia cifrada con `ACCESS_LINK_KEY` (solo en la API) para volver a verlo |
 | `access_link_sites` | access_link_id, site_id | Qué obras puede capturar cada link |
 | `punches` | id, pay_line_id, site_id, date, type (`in`, `out`), server_time, signature_path, access_link_id, device | Firmas de entrada y salida (BR-17) |
 | `transfers` | id, pay_line_id, from_site_id, to_site_id, effective_date, reason | Mueve los días siguientes |
@@ -236,8 +236,16 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | Método y ruta | Qué hace | Regla o sprint |
 | --- | --- | --- |
 | `GET /health` | Revisa que la API y la base respondan | Sprint 0 |
+| `GET /usage` | Espacio usado de la base y de los archivos frente a los límites del plan de Supabase (`SUPABASE_PLAN`) | Operación |
 | `POST /imports/excel` | Lee un .xlsx o .xlsm, detecta residente, obras, personas y sueldos, y devuelve una vista previa con dudas | Sprint 1 |
 | `POST /imports/confirm` | Guarda la importación revisada | Sprint 1 |
+| `GET /workers?page=&q=&status=&siteId=&supervisorId=&missingWage=` | Lista de trabajadores por páginas, filtrada en el servidor, para la tabla de Trabajadores | BR-06 |
+| `PATCH /supervisors/:id` | Cambia el nombre (único) o da de alta/baja a un residente, desde su celda | BR-16 |
+| `PATCH /workers/:id` | Cambia nombre, contrato o alta/baja desde la tabla; puesto, obra y sueldo no (BR-05, BR-06) | BR-04, BR-16 |
+| `GET /positions` | Catálogo de puestos para el selector, con cuántas personas tiene cada uno | — |
+| `POST /positions` | Crea un puesto; "albanil" y "Albañil" son el mismo y se rechaza el repetido | BR-16 |
+| `PATCH /positions/:id` | Renombra un puesto aquí y en cada línea de pago que lo tiene, en una transacción | BR-04, BR-16 |
+| `DELETE /positions/:id` | Elimina un puesto solo si ninguna línea de pago lo tiene, activa o no | BR-16 |
 | `GET /workers/search?q=` | Búsqueda por nombre con obra actual, puesto, sueldo y residente | Sprint 2 |
 | `POST /transfers` | Cambia de obra una línea de pago desde una fecha | BR-05 |
 | `POST /weekly-wages` | Registra un sueldo nuevo con su autorización | BR-06 |
@@ -245,13 +253,17 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `POST /weeks` | Abre la semana de una fecha; si ya existe, la devuelve. En obras de papel crea los días por omisión | BR-01, BR-20 |
 | `GET /weeks/:id/attendance?siteId=` | La matriz de una obra: personas, días, extras y los días que pasaron en otra obra | BR-05 |
 | `POST /weeks/:id/attendance` | Guarda cambios de la matriz por lote | BR-03 |
+| `GET /weeks/:id/progress?supervisorId=` | Avance por obra: gente, firmas sin salida, conflictos, sin sueldo y si ya se revisó | BR-03, BR-06, BR-18 |
+| `POST /weeks/:id/sites/:siteId/review` | Marca la asistencia de una obra como revisada; deja de contar si algo cambia después | BR-09, BR-16 |
+| `DELETE /weeks/:id/sites/:siteId/review` | Quita la marca; la obra vuelve a pendientes | BR-09, BR-16 |
 | `GET /access-links` | Lista de links con sus obras y su último uso | Sprint 3B |
-| `POST /access-links` | Crea el link de un encargado o residente para ciertas obras; el link completo se muestra una sola vez | Sprint 3B |
+| `POST /access-links` | Crea el link de un encargado o residente para ciertas obras | Sprint 3B |
+| `GET /access-links/:id/token` | Vuelve a mostrar un link activo guardado cifrado; los anteriores al cifrado se regeneran | Sprint 3B |
+| `POST /access-links/:id/regenerate` | Da al link una dirección nueva; la anterior deja de funcionar | Sprint 3B, BR-16 |
 | `POST /access-links/:id/deactivate` | Desactiva un link | Sprint 3B |
 | `GET /check-in/today` | Con el token del link: obras y lista del día con su estado | Sprint 3B |
 | `POST /check-in/punch-in` | Guarda la firma y la hora de entrada | BR-17 |
 | `POST /check-in/punch-out` | Guarda la firma y la hora de salida, y calcula el día | BR-17 |
-| `GET /check-in/workers/search?q=` | Busca a alguien que no está en la lista; solo nombre y puesto | Sprint 3B |
 | `GET /punches/:id/signature` | URL firmada de 5 minutos para ver una firma desde la matriz | BR-19 |
 | `GET /weeks/:id/payroll` | Devuelve el cálculo completo de la semana; si está cerrada, la copia guardada al cierre | BR-02, BR-13 |
 | `GET /weeks/:id/close-check` | Lista lo que falta antes de cerrar | BR-09, BR-18 |
@@ -379,7 +391,7 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 **raya-web**: ruta `/c/:token`, diseñada para celular.
 - Pantalla del día con la obra, o un selector si es residente, y la lista de personas con su estado: sin registro, dentro o salió.
 - Botones grandes. Al tocar a la persona se abre el panel de firma a pantalla completa con signature_pad, con botones Borrar y Guardar.
-- Buscar y agregar a alguien que no está en la lista.
+- Sin botón para agregar personas: el celular solo registra la lista que armó el administrador.
 - Si falla el envío, un mensaje claro y un botón para reintentar. No hay modo sin internet.
 - En administración, pantalla **Links** para crear, copiar, compartir por WhatsApp y desactivar links.
 - En la matriz de asistencia, cada celda de una obra con captura en celular muestra si tiene firma de entrada y de salida; al pasar el mouse se ven las horas y las firmas. *(Se movió del sprint 3: este sprint es el que produce las firmas.)*

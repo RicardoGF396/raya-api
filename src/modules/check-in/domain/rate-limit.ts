@@ -11,5 +11,8 @@ export function rateWindowStart(now: Date): Date {
 
 /// Seconds until the window that `now` falls in ends, for the Retry-After header.
 export function secondsToNextWindow(now: Date): number {
-  return Math.max(1, Math.ceil((rateWindowStart(now).getTime() + WINDOW_MS - now.getTime()) / 1000));
+  return Math.max(
+    1,
+    Math.ceil((rateWindowStart(now).getTime() + WINDOW_MS - now.getTime()) / 1000),
+  );
 }

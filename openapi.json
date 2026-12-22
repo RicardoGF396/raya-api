@@ -1528,6 +1528,400 @@
         }
       }
     },
+    "/api/v1/weeks/{id}/progress": {
+      "get": {
+        "summary": "Avance de la asistencia por obra",
+        "description": "Cada obra activa con su gente, sus pendientes (firmas sin salida BR-18, conflictos BR-03, personas sin sueldo BR-06) y si alguien ya la revisó. Una revisión deja de contar en cuanto cambia algo de esa obra en la semana.",
+        "tags": [
+          "attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "supervisorId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Las obras, por nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "site": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "signatureCapture": {
+                                "type": "boolean"
+                              },
+                              "supervisor": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "signatureCapture",
+                              "supervisor"
+                            ]
+                          },
+                          "people": {
+                            "type": "integer"
+                          },
+                          "openPunches": {
+                            "type": "integer"
+                          },
+                          "conflicts": {
+                            "type": "integer"
+                          },
+                          "missingWage": {
+                            "type": "integer"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "reviewed",
+                              "issues",
+                              "unreviewed"
+                            ]
+                          },
+                          "reviewedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "site",
+                          "people",
+                          "openPunches",
+                          "conflicts",
+                          "missingWage",
+                          "status",
+                          "reviewedAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/weeks/{id}/sites/{siteId}/review": {
+      "post": {
+        "summary": "Marcar la asistencia de una obra como revisada",
+        "description": "Queda en el historial (BR-16). Una semana cerrada no se toca (BR-09).",
+        "tags": [
+          "attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "siteId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revisada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "reviewedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reviewedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana o la obra",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semana cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Quitar la marca de revisada",
+        "description": "La obra vuelve a la lista de pendientes. Queda en el historial (BR-16).",
+        "tags": [
+          "attendance"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "siteId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sin marca",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "removed"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la semana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semana cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/access-links": {
       "get": {
         "summary": "Links de captura",
@@ -1590,6 +1984,9 @@
                                 "name"
                               ]
                             }
+                          },
+                          "viewable": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -1599,7 +1996,8 @@
                           "active",
                           "lastUsedAt",
                           "createdAt",
-                          "sites"
+                          "sites",
+                          "viewable"
                         ]
                       }
                     }
@@ -1615,7 +2013,7 @@
       },
       "post": {
         "summary": "Crear un link de captura",
-        "description": "Sprint 3B. El de un encargado da acceso a una obra; el de un residente, a una o más. Solo obras con captura en celular. El token se devuelve una sola vez: en la base queda su hash.",
+        "description": "Sprint 3B. El de un encargado da acceso a una obra; el de un residente, a una o más. Solo obras con captura en celular. En la base quedan el hash del token y el token cifrado, para volver a verlo.",
         "tags": [
           "check-in"
         ],
@@ -1712,6 +2110,9 @@
                                   "name"
                                 ]
                               }
+                            },
+                            "viewable": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -1721,7 +2122,8 @@
                             "active",
                             "lastUsedAt",
                             "createdAt",
-                            "sites"
+                            "sites",
+                            "viewable"
                           ]
                         },
                         "token": {
@@ -1877,6 +2279,9 @@
                               "name"
                             ]
                           }
+                        },
+                        "viewable": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -1886,7 +2291,8 @@
                         "active",
                         "lastUsedAt",
                         "createdAt",
-                        "sites"
+                        "sites",
+                        "viewable"
                       ]
                     }
                   },
@@ -1899,6 +2305,288 @@
           },
           "404": {
             "description": "No existe el link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-links/{id}/token": {
+      "get": {
+        "summary": "Volver a ver un link de captura",
+        "description": "El token se guarda cifrado con una llave que solo tiene la API. Los links creados antes no se pueden ver: se regeneran.",
+        "tags": [
+          "check-in"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "token": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "token"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe el link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Desactivado, o creado antes de poder guardarse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/access-links/{id}/regenerate": {
+      "post": {
+        "summary": "Regenerar un link de captura",
+        "description": "Misma persona y obras, dirección nueva. La anterior deja de funcionar de inmediato (BR-16).",
+        "tags": [
+          "check-in"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El link y su token nuevo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "link": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "holderName": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "type": "string",
+                              "enum": [
+                                "foreman",
+                                "supervisor"
+                              ]
+                            },
+                            "active": {
+                              "type": "boolean"
+                            },
+                            "lastUsedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            },
+                            "sites": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              }
+                            },
+                            "viewable": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "holderName",
+                            "role",
+                            "active",
+                            "lastUsedAt",
+                            "createdAt",
+                            "sites",
+                            "viewable"
+                          ]
+                        },
+                        "token": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "link",
+                        "token"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe el link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Desactivado",
             "content": {
               "application/json": {
                 "schema": {
@@ -2756,171 +3444,6 @@
           },
           "422": {
             "description": "Firma inválida o semana cerrada",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "details": {}
-                      },
-                      "required": [
-                        "code",
-                        "message"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Demasiadas peticiones con este link",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "details": {}
-                      },
-                      "required": [
-                        "code",
-                        "message"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/check-in/workers/search": {
-      "get": {
-        "summary": "Buscar a alguien que no está en la lista",
-        "description": "Sprint 3B. Solo nombre y puesto.",
-        "tags": [
-          "check-in"
-        ],
-        "security": [
-          {
-            "accessLinkToken": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 80
-            },
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Coincidencias",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "payLineId": {
-                            "type": "string"
-                          },
-                          "workerName": {
-                            "type": "string"
-                          },
-                          "alias": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "position": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "payLineId",
-                          "workerName",
-                          "alias",
-                          "position"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sin token o token inválido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "type": "string"
-                        },
-                        "message": {
-                          "type": "string"
-                        },
-                        "details": {}
-                      },
-                      "required": [
-                        "code",
-                        "message"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Link desactivado u obra fuera del link",
             "content": {
               "application/json": {
                 "schema": {
@@ -8221,6 +8744,478 @@
         }
       }
     },
+    "/api/v1/workers": {
+      "get": {
+        "summary": "Lista de trabajadores, por páginas",
+        "description": "La tabla de Trabajadores. Pagina y filtra en el servidor: por nombre (sin acentos ni mayúsculas), estado, obra, residente y quién no tiene sueldo todavía (BR-06). Ordena por nombre.",
+        "tags": [
+          "people"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "default": ""
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive",
+                "all"
+              ],
+              "default": "active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "siteId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supervisorId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "missingWage",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "-name"
+              ],
+              "default": "name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Una página de la lista y el total que coincide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "fullName": {
+                                "type": "string"
+                              },
+                              "alias": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "active": {
+                                "type": "boolean"
+                              },
+                              "payLines": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "position": {
+                                      "type": "string"
+                                    },
+                                    "weeklyWageCents": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    },
+                                    "siteName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "supervisorName": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "position",
+                                    "weeklyWageCents",
+                                    "siteName",
+                                    "supervisorName"
+                                  ]
+                                }
+                              },
+                              "contractReceived": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "fullName",
+                              "alias",
+                              "active",
+                              "payLines",
+                              "contractReceived"
+                            ]
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "pageSize": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total",
+                        "page",
+                        "pageSize"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Dar de alta a un trabajador",
+        "description": "Sprint 2. Si hay nombres parecidos no lo da de alta: devuelve los candidatos para que una persona decida, porque en una obra hay homónimos de verdad. Reenvía con ignoreSimilar para confirmar que es otra persona.",
+        "tags": [
+          "catalog"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fullName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "alias": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80
+                  },
+                  "position": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "siteId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "ignoreSimilar": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "fullName",
+                  "position"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hay nombres parecidos; nadie fue dado de alta todavía",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "worker": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "fullName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "fullName"
+                          ]
+                        },
+                        "similar": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "fullName": {
+                                "type": "string"
+                              },
+                              "similarity": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "fullName",
+                              "similarity"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "worker",
+                        "similar"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Dado de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "worker": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "fullName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "fullName"
+                          ]
+                        },
+                        "similar": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "fullName": {
+                                "type": "string"
+                              },
+                              "similarity": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "fullName",
+                              "similarity"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "worker",
+                        "similar"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe alguien con ese mismo nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workers/{id}": {
       "get": {
         "summary": "Ficha de la persona",
@@ -8451,8 +9446,8 @@
         }
       },
       "patch": {
-        "summary": "Dar de alta o de baja a un trabajador",
-        "description": "Sprint 2. Una baja desactiva a la persona y sus líneas de pago; nada se borra.",
+        "summary": "Editar nombre, contrato o estado de un trabajador",
+        "description": "Sprint 2. Una baja desactiva a la persona y sus líneas de pago; nada se borra. Puesto, obra y sueldo no se editan aquí: cambian con un movimiento (BR-05) o un sueldo autorizado (BR-06).",
         "tags": [
           "catalog"
         ],
@@ -8473,13 +9468,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "fullName": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "contractReceived": {
+                    "type": "boolean"
+                  },
                   "active": {
                     "type": "boolean"
                   }
-                },
-                "required": [
-                  "active"
-                ]
+                }
               }
             }
           }
@@ -8503,12 +9502,16 @@
                         },
                         "active": {
                           "type": "boolean"
+                        },
+                        "contractReceived": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "id",
                         "fullName",
-                        "active"
+                        "active",
+                        "contractReceived"
                       ]
                     }
                   },
@@ -8521,6 +9524,37 @@
           },
           "404": {
             "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay alguien con ese nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -9147,8 +10181,8 @@
     },
     "/api/v1/supervisors/{id}": {
       "patch": {
-        "summary": "Dar de alta o de baja un residente",
-        "description": "Sprint 2. Una baja desactiva; nada se borra, porque hay nómina colgando (BR-16).",
+        "summary": "Cambiar el nombre de un residente, o darlo de alta o de baja",
+        "description": "Sprint 2. Una baja desactiva; nada se borra, porque hay nómina colgando (BR-16). El nombre se edita desde la tabla de Residentes y sigue siendo único.",
         "tags": [
           "catalog"
         ],
@@ -9169,13 +10203,14 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
                   "active": {
                     "type": "boolean"
                   }
-                },
-                "required": [
-                  "active"
-                ]
+                }
               }
             }
           }
@@ -9660,10 +10695,59 @@
         }
       }
     },
-    "/api/v1/workers": {
+    "/api/v1/positions": {
+      "get": {
+        "summary": "Puestos",
+        "description": "El catálogo que ofrece el selector de puesto, con cuántas personas tienen cada uno.",
+        "tags": [
+          "catalog"
+        ],
+        "responses": {
+          "200": {
+            "description": "Los puestos, por nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "people": {
+                            "type": "integer"
+                          },
+                          "payLines": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "people",
+                          "payLines"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
-        "summary": "Dar de alta a un trabajador",
-        "description": "Sprint 2. Si hay nombres parecidos no lo da de alta: devuelve los candidatos para que una persona decida, porque en una obra hay homónimos de verdad. Reenvía con ignoreSimilar para confirmar que es otra persona.",
+        "summary": "Crear un puesto",
         "tags": [
           "catalog"
         ],
@@ -9673,107 +10757,21 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "fullName": {
+                  "name": {
                     "type": "string",
                     "minLength": 1
-                  },
-                  "alias": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "maxLength": 80
-                  },
-                  "position": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "siteId": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "format": "uuid"
-                  },
-                  "ignoreSimilar": {
-                    "type": "boolean"
                   }
                 },
                 "required": [
-                  "fullName",
-                  "position"
+                  "name"
                 ]
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Hay nombres parecidos; nadie fue dado de alta todavía",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "worker": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "fullName": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "fullName"
-                          ]
-                        },
-                        "similar": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "fullName": {
-                                "type": "string"
-                              },
-                              "similarity": {
-                                "type": "number"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "fullName",
-                              "similarity"
-                            ]
-                          }
-                        }
-                      },
-                      "required": [
-                        "worker",
-                        "similar"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
           "201": {
-            "description": "Dado de alta",
+            "description": "Puesto creado",
             "content": {
               "application/json": {
                 "schema": {
@@ -9782,50 +10780,24 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "worker": {
-                          "type": [
-                            "object",
-                            "null"
-                          ],
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "fullName": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "fullName"
-                          ]
+                        "id": {
+                          "type": "string"
                         },
-                        "similar": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "fullName": {
-                                "type": "string"
-                              },
-                              "similarity": {
-                                "type": "number"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "fullName",
-                              "similarity"
-                            ]
-                          }
+                        "name": {
+                          "type": "string"
+                        },
+                        "people": {
+                          "type": "integer"
+                        },
+                        "payLines": {
+                          "type": "integer"
                         }
                       },
                       "required": [
-                        "worker",
-                        "similar"
+                        "id",
+                        "name",
+                        "people",
+                        "payLines"
                       ]
                     }
                   },
@@ -9837,7 +10809,7 @@
             }
           },
           "409": {
-            "description": "Ya existe alguien con ese mismo nombre",
+            "description": "Ya existe, escrito igual o con otros acentos o mayúsculas",
             "content": {
               "application/json": {
                 "schema": {
@@ -9862,6 +10834,341 @@
                   },
                   "required": [
                     "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/positions/{id}": {
+      "patch": {
+        "summary": "Renombrar un puesto",
+        "description": "Cambia el nombre aquí y en cada línea de pago que lo tiene, en una sola transacción (BR-16).",
+        "tags": [
+          "catalog"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Puesto renombrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "people": {
+                          "type": "integer"
+                        },
+                        "payLines": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "people",
+                        "payLines"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe otro puesto con ese nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Eliminar un puesto",
+        "description": "Solo mientras nadie lo tenga; con personas se puede renombrar, no eliminar.",
+        "tags": [
+          "catalog"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eliminado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "deleted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Alguien lo tiene",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage": {
+      "get": {
+        "summary": "Espacio usado del plan",
+        "description": "Cuánto ocupan la base de datos y los archivos (firmas) frente a los límites del plan de Supabase, para avisar antes de llegar a ellos.",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "El uso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "plan": {
+                          "type": "string",
+                          "enum": [
+                            "free",
+                            "pro"
+                          ]
+                        },
+                        "database": {
+                          "type": "object",
+                          "properties": {
+                            "usedBytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "limitBytes": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            }
+                          },
+                          "required": [
+                            "usedBytes",
+                            "limitBytes"
+                          ]
+                        },
+                        "storage": {
+                          "type": "object",
+                          "properties": {
+                            "usedBytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "limitBytes": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "usedBytes",
+                            "limitBytes",
+                            "files"
+                          ]
+                        },
+                        "measuredAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "plan",
+                        "database",
+                        "storage",
+                        "measuredAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
                   ]
                 }
               }

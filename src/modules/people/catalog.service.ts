@@ -3,6 +3,7 @@ import { AppError } from '../../core/errors.js';
 import { writeAuditLog } from '../../core/audit.js';
 import { workerKey, displayName } from '../imports/domain/normalize.js';
 import { similarWorkers } from './people.service.js';
+import { ensurePosition } from '../positions/positions.service.js';
 
 /**
  * Sites, supervisors and workers: the lists everything else hangs off.
@@ -49,17 +50,40 @@ export async function createSupervisor(name: string, context: AuditContext) {
 }
 
 export async function setSupervisorActive(id: string, active: boolean, context: AuditContext) {
+  return updateSupervisor(id, { active }, context);
+}
+
+/// Rename a supervisor, or give them alta/baja. Names stay unique, as on creation.
+export async function updateSupervisor(
+  id: string,
+  input: { name?: string; active?: boolean },
+  context: AuditContext,
+) {
   return prisma.$transaction(async (tx) => {
     const supervisor = await tx.supervisor.findUnique({ where: { id } });
     if (!supervisor) throw AppError.notFound('No encontramos ese residente.');
 
-    const updated = await tx.supervisor.update({ where: { id }, data: { active } });
+    const name = input.name === undefined ? undefined : displayName(input.name);
+    if (name === '')
+      throw AppError.unprocessable('bad_request', 'El residente necesita un nombre.');
+    if (name && name !== supervisor.name) {
+      const clash = await tx.supervisor.findUnique({ where: { name } });
+      if (clash) throw AppError.conflict('conflict', `Ya hay un residente llamado "${name}".`);
+    }
+
+    const updated = await tx.supervisor.update({
+      where: { id },
+      data: {
+        ...(name !== undefined ? { name } : {}),
+        ...(input.active !== undefined ? { active: input.active } : {}),
+      },
+    });
     await writeAuditLog(tx, {
       tableName: 'supervisors',
       recordId: id,
       action: 'update',
-      before: { active: supervisor.active },
-      after: { name: supervisor.name, active },
+      before: { name: supervisor.name, active: supervisor.active },
+      after: { name: updated.name, active: updated.active },
       reason: null,
       userId: context.userId,
     });
@@ -81,7 +105,12 @@ export async function listSites(includeInactive = false) {
 }
 
 export async function createSite(
-  input: { name: string; address?: string | null; supervisorId?: string | null; signatureCapture?: boolean },
+  input: {
+    name: string;
+    address?: string | null;
+    supervisorId?: string | null;
+    signatureCapture?: boolean;
+  },
   context: AuditContext,
 ) {
   const clean = displayName(input.name);
@@ -120,7 +149,13 @@ export async function createSite(
 
 export async function updateSite(
   id: string,
-  input: { name?: string; address?: string | null; supervisorId?: string | null; signatureCapture?: boolean; active?: boolean },
+  input: {
+    name?: string;
+    address?: string | null;
+    supervisorId?: string | null;
+    signatureCapture?: boolean;
+    active?: boolean;
+  },
   context: AuditContext,
 ) {
   return prisma.$transaction(async (tx) => {
@@ -140,7 +175,9 @@ export async function updateSite(
         ...(name !== undefined ? { name } : {}),
         ...(input.address !== undefined ? { address: input.address } : {}),
         ...(input.supervisorId !== undefined ? { supervisorId: input.supervisorId } : {}),
-        ...(input.signatureCapture !== undefined ? { signatureCapture: input.signatureCapture } : {}),
+        ...(input.signatureCapture !== undefined
+          ? { signatureCapture: input.signatureCapture }
+          : {}),
         ...(input.active !== undefined ? { active: input.active } : {}),
       },
       include: { supervisor: { select: { id: true, name: true } } },
@@ -151,7 +188,11 @@ export async function updateSite(
       recordId: id,
       action: 'update',
       before: { name: site.name, active: site.active, supervisor: site.supervisor?.name ?? null },
-      after: { name: updated.name, active: updated.active, supervisor: updated.supervisor?.name ?? null },
+      after: {
+        name: updated.name,
+        active: updated.active,
+        supervisor: updated.supervisor?.name ?? null,
+      },
       reason: null,
       userId: context.userId,
     });
@@ -181,10 +222,12 @@ export async function createWorker(
   context: AuditContext,
 ): Promise<CreateWorkerResult> {
   const fullName = displayName(input.fullName);
-  if (fullName === '') throw AppError.unprocessable('bad_request', 'El trabajador necesita un nombre.');
+  if (fullName === '')
+    throw AppError.unprocessable('bad_request', 'El trabajador necesita un nombre.');
 
-  const position = displayName(input.position);
-  if (position === '') throw AppError.unprocessable('bad_request', 'El trabajador necesita un puesto.');
+  if (displayName(input.position) === '') {
+    throw AppError.unprocessable('bad_request', 'El trabajador necesita un puesto.');
+  }
 
   const key = workerKey(fullName);
 
@@ -213,6 +256,8 @@ export async function createWorker(
     const created = await tx.worker.create({
       data: { fullName, nameKey: key, alias: input.alias ?? null },
     });
+    // The catalog's spelling, so "albañil" typed by hand joins the existing "Albañil".
+    const position = await ensurePosition(tx, input.position, context);
     const payLine = await tx.payLine.create({
       data: { workerId: created.id, position, homeSiteId: input.siteId ?? null },
     });
@@ -242,20 +287,60 @@ export async function createWorker(
 }
 
 export async function setWorkerActive(id: string, active: boolean, context: AuditContext) {
+  return updateWorker(id, { active }, context);
+}
+
+/**
+ * The editable cells of a worker: name, contract and alta/baja. A new name gets a new name key, and
+ * two people may not share one (BR-04: one person, one record).
+ */
+export async function updateWorker(
+  id: string,
+  input: { fullName?: string; contractReceived?: boolean; active?: boolean },
+  context: AuditContext,
+) {
   return prisma.$transaction(async (tx) => {
     const worker = await tx.worker.findUnique({ where: { id } });
     if (!worker) throw AppError.notFound('No encontramos a esa persona.');
 
-    const updated = await tx.worker.update({ where: { id }, data: { active } });
+    const fullName = input.fullName === undefined ? undefined : displayName(input.fullName);
+    if (fullName === '') throw AppError.unprocessable('bad_request', 'Escribe el nombre completo.');
+    const nameKey = fullName === undefined ? undefined : workerKey(fullName);
+    if (nameKey && nameKey !== worker.nameKey) {
+      const clash = await tx.worker.findUnique({ where: { nameKey } });
+      if (clash)
+        throw AppError.conflict('conflict', `Ya hay una persona llamada "${clash.fullName}".`);
+    }
+
+    const updated = await tx.worker.update({
+      where: { id },
+      data: {
+        ...(fullName !== undefined ? { fullName, nameKey } : {}),
+        ...(input.contractReceived !== undefined
+          ? { contractReceived: input.contractReceived }
+          : {}),
+        ...(input.active !== undefined ? { active: input.active } : {}),
+      },
+    });
     // A worker going inactive takes their pay lines with them; nothing is removed.
-    await tx.payLine.updateMany({ where: { workerId: id }, data: { active } });
+    if (input.active !== undefined) {
+      await tx.payLine.updateMany({ where: { workerId: id }, data: { active: input.active } });
+    }
 
     await writeAuditLog(tx, {
       tableName: 'workers',
       recordId: id,
       action: 'update',
-      before: { active: worker.active },
-      after: { fullName: worker.fullName, active },
+      before: {
+        fullName: worker.fullName,
+        contractReceived: worker.contractReceived,
+        active: worker.active,
+      },
+      after: {
+        fullName: updated.fullName,
+        contractReceived: updated.contractReceived,
+        active: updated.active,
+      },
       reason: null,
       userId: context.userId,
     });

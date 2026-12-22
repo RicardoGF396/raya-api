@@ -100,3 +100,25 @@ export const saveAttendanceResponseSchema = z.object({
   unchanged: z.number().int(),
   late: z.boolean(),
 });
+
+// ------------------------------------------------------------------ progress by site
+
+export const siteProgressQuerySchema = z.object({ supervisorId: uuid.optional() });
+
+export const siteProgressSchema = z.object({
+  site: z.object({
+    id: z.string(),
+    name: z.string(),
+    signatureCapture: z.boolean(),
+    supervisor: z.object({ id: z.string(), name: z.string() }).nullable(),
+  }),
+  people: z.number().int(),
+  openPunches: z.number().int(),
+  conflicts: z.number().int(),
+  missingWage: z.number().int(),
+  status: z.enum(['reviewed', 'issues', 'unreviewed']),
+  reviewedAt: z.string().nullable(),
+});
+
+export const siteReviewPathSchema = z.object({ id: uuid, siteId: uuid });
+export const siteReviewSchema = z.object({ reviewedAt: z.string() });

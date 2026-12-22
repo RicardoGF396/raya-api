@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { workerKey } from '../imports/domain/normalize.js';
 import { siteByDay, type TransferRecord } from './domain/site-by-day.js';
@@ -96,6 +97,83 @@ export async function searchWorkers(
       supervisorName: payLine.homeSite?.supervisor?.name ?? null,
     })),
   }));
+}
+
+export interface WorkerListQuery {
+  page: number;
+  pageSize: number;
+  q: string;
+  status: 'active' | 'inactive' | 'all';
+  siteId?: string;
+  supervisorId?: string;
+  missingWage: boolean;
+  sort: 'name' | '-name';
+}
+
+/**
+ * The whole roster, a page at a time, for the Trabajadores table. Paged and filtered here rather
+ * than in the browser: six hundred people with their pay lines is more than a page should carry.
+ *
+ * The name filter is a plain substring on `name_key` (accent-free, upper case), so the order stays
+ * alphabetical; ranking by likeness is what `searchWorkers` is for.
+ */
+export async function listWorkers(query: WorkerListQuery) {
+  const needle = workerKey(query.q);
+  const where: Prisma.WorkerWhereInput = {
+    ...(query.status === 'all' ? {} : { active: query.status === 'active' }),
+    ...(needle === '' ? {} : { nameKey: { contains: needle } }),
+  };
+  const lineFilters: Prisma.PayLineWhereInput[] = [];
+  if (query.siteId) lineFilters.push({ active: true, homeSiteId: query.siteId });
+  if (query.supervisorId)
+    lineFilters.push({ active: true, homeSite: { supervisorId: query.supervisorId } });
+  if (query.missingWage) lineFilters.push({ active: true, weeklyWages: { none: {} } });
+  if (lineFilters.length > 0)
+    where.AND = lineFilters.map((filter) => ({ payLines: { some: filter } }));
+
+  const [total, workers] = await prisma.$transaction([
+    prisma.worker.count({ where }),
+    prisma.worker.findMany({
+      where,
+      orderBy: [{ fullName: query.sort === 'name' ? 'asc' : 'desc' }, { id: 'asc' }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      include: {
+        payLines: {
+          where: query.status === 'active' ? { active: true } : {},
+          orderBy: { createdAt: 'asc' },
+          include: {
+            homeSite: { include: { supervisor: true } },
+            // The wage in force is the latest revision (BR-06), newest week first.
+            weeklyWages: {
+              orderBy: [{ effectiveWeek: { startsOn: 'desc' } }, { revision: 'desc' }],
+              take: 1,
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    items: workers.map((worker) => ({
+      id: worker.id,
+      fullName: worker.fullName,
+      alias: worker.alias,
+      active: worker.active,
+      contractReceived: worker.contractReceived,
+      payLines: worker.payLines.map((payLine) => ({
+        id: payLine.id,
+        position: payLine.position,
+        weeklyWageCents: payLine.weeklyWages[0]?.amountCents ?? null,
+        siteName: payLine.homeSite?.name ?? null,
+        supervisorName: payLine.homeSite?.supervisor?.name ?? null,
+      })),
+    })),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
 }
 
 /// Names close enough to be the same person typed twice (spec: duplicate alert on creating one).

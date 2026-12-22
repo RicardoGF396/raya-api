@@ -4,6 +4,7 @@ import { requireAuth } from '../../core/auth.js';
 import { asyncHandler, ok, validate } from '../../core/http.js';
 import { dataResponse, errorResponseSchema, registerOperation } from '../../core/openapi.js';
 import { findWeek, getAttendanceMatrix, openWeek, saveAttendance } from './attendance.service.js';
+import { getSiteProgress, markSiteReviewed, unmarkSiteReviewed } from './site-progress.service.js';
 import {
   matrixQuerySchema,
   matrixSchema,
@@ -11,6 +12,10 @@ import {
   openWeekSchema,
   saveAttendanceResponseSchema,
   saveAttendanceSchema,
+  siteProgressQuerySchema,
+  siteProgressSchema,
+  siteReviewPathSchema,
+  siteReviewSchema,
   weekQuerySchema,
   weekSchema,
 } from './attendance.schemas.js';
@@ -127,5 +132,83 @@ attendanceRouter.post(
     const { id } = validate(weekPath, req.params);
     const body = validate(saveAttendanceSchema, req.body);
     ok(res, await saveAttendance(id, body.changes, auditContext(req)));
+  }),
+);
+
+// ------------------------------------------------------------------ progress by site
+
+registerOperation('get', '/weeks/{id}/progress', {
+  summary: 'Avance de la asistencia por obra',
+  description:
+    'Cada obra activa con su gente, sus pendientes (firmas sin salida BR-18, conflictos BR-03, ' +
+    'personas sin sueldo BR-06) y si alguien ya la revisó. Una revisión deja de contar en cuanto ' +
+    'cambia algo de esa obra en la semana.',
+  tags: ['attendance'],
+  requestParams: { path: weekPath, query: siteProgressQuerySchema },
+  responses: {
+    200: {
+      description: 'Las obras, por nombre',
+      content: { 'application/json': { schema: dataResponse(z.array(siteProgressSchema)) } },
+    },
+    404: { description: 'No existe la semana', ...errorResponse },
+  },
+});
+
+attendanceRouter.get(
+  '/weeks/:id/progress',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id } = validate(weekPath, req.params);
+    const query = validate(siteProgressQuerySchema, req.query);
+    ok(res, await getSiteProgress(id, query.supervisorId));
+  }),
+);
+
+registerOperation('post', '/weeks/{id}/sites/{siteId}/review', {
+  summary: 'Marcar la asistencia de una obra como revisada',
+  description: 'Queda en el historial (BR-16). Una semana cerrada no se toca (BR-09).',
+  tags: ['attendance'],
+  requestParams: { path: siteReviewPathSchema },
+  responses: {
+    200: {
+      description: 'Revisada',
+      content: { 'application/json': { schema: dataResponse(siteReviewSchema) } },
+    },
+    404: { description: 'No existe la semana o la obra', ...errorResponse },
+    422: { description: 'Semana cerrada', ...errorResponse },
+  },
+});
+
+attendanceRouter.post(
+  '/weeks/:id/sites/:siteId/review',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id, siteId } = validate(siteReviewPathSchema, req.params);
+    ok(res, await markSiteReviewed(id, siteId, auditContext(req)));
+  }),
+);
+
+registerOperation('delete', '/weeks/{id}/sites/{siteId}/review', {
+  summary: 'Quitar la marca de revisada',
+  description: 'La obra vuelve a la lista de pendientes. Queda en el historial (BR-16).',
+  tags: ['attendance'],
+  requestParams: { path: siteReviewPathSchema },
+  responses: {
+    200: {
+      description: 'Sin marca',
+      content: { 'application/json': { schema: dataResponse(z.object({ removed: z.literal(true) })) } },
+    },
+    404: { description: 'No existe la semana', ...errorResponse },
+    422: { description: 'Semana cerrada', ...errorResponse },
+  },
+});
+
+attendanceRouter.delete(
+  '/weeks/:id/sites/:siteId/review',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id, siteId } = validate(siteReviewPathSchema, req.params);
+    await unmarkSiteReviewed(id, siteId, auditContext(req));
+    ok(res, { removed: true as const });
   }),
 );

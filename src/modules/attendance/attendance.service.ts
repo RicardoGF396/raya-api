@@ -215,52 +215,61 @@ function payHere(
   return share ? share.wageCents + share.overtimeCents : 0;
 }
 
-export async function getAttendanceMatrix(weekId: string, siteId: string): Promise<AttendanceMatrix> {
-  const week = await prisma.week.findUnique({ where: { id: weekId } });
-  if (!week) throw AppError.notFound('No encontramos esa semana.');
-  const site = await prisma.site.findUnique({ where: { id: siteId } });
-  if (!site) throw AppError.notFound('No encontramos esa obra.');
+/// What a matrix needs of a pay line: the person, where they were moved, the week's days at any
+/// site, the signatures at the sites being read, and the wage in force.
+function payLineInclude(weekId: string, startsOn: Date, siteIds: string[]) {
+  const end = asDate(weekDates(isoDay(startsOn))[6]!);
+  return {
+    worker: true,
+    transfers: { select: { fromSiteId: true, toSiteId: true, effectiveDate: true } },
+    attendance: { where: { weekId } },
+    punches: {
+      where: { siteId: { in: siteIds }, date: { gte: startsOn, lte: end } },
+      select: { id: true, siteId: true, date: true, type: true, serverTime: true },
+    },
+    weeklyWages: {
+      where: { effectiveWeek: { startsOn: { lte: startsOn } } },
+      orderBy: [{ effectiveWeek: { startsOn: 'desc' as const } }, { revision: 'desc' as const }],
+      take: 1,
+    },
+  } satisfies Prisma.PayLineInclude;
+}
 
-  const weekStart = isoDay(week.startsOn);
-  const dates = weekDates(weekStart);
-
-  // Anyone who could belong on this grid: placed here now, moved here or away from here at some
-  // point, or with a day already recorded here this week. The transfer history then decides
-  // which days are theirs here.
-  const payLines = await prisma.payLine.findMany({
+/**
+ * Everyone who could belong on the grid of any of these sites: placed there now, moved there or
+ * away from there at some point, or with a day or a signature there this week. The transfer history
+ * then decides which days are theirs where. One read for one site or for all of them.
+ */
+export async function loadMatrixPayLines(
+  week: { id: string; startsOn: Date },
+  siteIds: string[],
+) {
+  const end = asDate(weekDates(isoDay(week.startsOn))[6]!);
+  return prisma.payLine.findMany({
     where: {
       OR: [
-        { homeSiteId: siteId },
-        { transfers: { some: { OR: [{ toSiteId: siteId }, { fromSiteId: siteId }] } } },
-        { attendance: { some: { weekId, siteId } } },
-        { punches: { some: { siteId, date: { gte: week.startsOn, lte: asDate(weekDates(isoDay(week.startsOn))[6]!) } } } },
+        { homeSiteId: { in: siteIds } },
+        { transfers: { some: { OR: [{ toSiteId: { in: siteIds } }, { fromSiteId: { in: siteIds } }] } } },
+        { attendance: { some: { weekId: week.id, siteId: { in: siteIds } } } },
+        { punches: { some: { siteId: { in: siteIds }, date: { gte: week.startsOn, lte: end } } } },
       ],
     },
-    include: {
-      worker: true,
-      transfers: { select: { fromSiteId: true, toSiteId: true, effectiveDate: true } },
-      attendance: { where: { weekId } },
-      punches: {
-        where: { siteId, date: { gte: week.startsOn, lte: asDate(weekDates(isoDay(week.startsOn))[6]!) } },
-        select: { id: true, date: true, type: true, serverTime: true },
-      },
-      weeklyWages: {
-        where: { effectiveWeek: { startsOn: { lte: week.startsOn } } },
-        orderBy: [{ effectiveWeek: { startsOn: 'desc' } }, { revision: 'desc' }],
-        take: 1,
-      },
-    },
+    include: payLineInclude(week.id, week.startsOn, siteIds),
   });
+}
 
-  const otherSiteIds = new Set(
-    payLines.flatMap((payLine) => payLine.attendance.map((day) => day.siteId)).filter((id) => id !== siteId),
-  );
-  const otherSites = await prisma.site.findMany({
-    where: { id: { in: [...otherSiteIds] } },
-    select: { id: true, name: true },
-  });
-  const siteNames = new Map(otherSites.map((other) => [other.id, other.name]));
+export type MatrixPayLine = Awaited<ReturnType<typeof loadMatrixPayLines>>[number];
 
+/**
+ * One site's rows, from pay lines read for it (or for several sites at once). Pure: the grid and
+ * the list of sites both come from here, so they cannot disagree.
+ */
+export function buildMatrixRows(
+  payLines: readonly MatrixPayLine[],
+  siteId: string,
+  dates: readonly string[],
+  siteNames: ReadonlyMap<string, string>,
+): MatrixRow[] {
   const rows: MatrixRow[] = [];
   for (const payLine of payLines) {
     const transfers: TransferRecord[] = payLine.transfers.map((transfer) => ({
@@ -268,12 +277,13 @@ export async function getAttendanceMatrix(weekId: string, siteId: string): Promi
       toSiteId: transfer.toSiteId,
       effectiveDate: isoDay(transfer.effectiveDate),
     }));
+    const punchesHere = payLine.punches.filter((punch) => punch.siteId === siteId);
 
     const cells: MatrixCell[] = dates.map((date) => {
       const sameDay = payLine.attendance.filter((day) => isoDay(day.date) === date);
       const here = sameDay.find((day) => day.siteId === siteId);
       const punchRef = (type: 'in' | 'out'): PunchRef | null => {
-        const punch = payLine.punches.find((candidate) => candidate.type === type && isoDay(candidate.date) === date);
+        const punch = punchesHere.find((candidate) => candidate.type === type && isoDay(candidate.date) === date);
         return punch
           ? { id: punch.id, at: punch.serverTime.toISOString(), outsideHours: isOutsideCaptureHours(punch.serverTime) }
           : null;
@@ -328,12 +338,32 @@ export async function getAttendanceMatrix(weekId: string, siteId: string): Promi
   }
 
   rows.sort((a, b) => a.workerName.localeCompare(b.workerName, 'es') || a.position.localeCompare(b.position, 'es'));
+  return rows;
+}
+
+export async function getAttendanceMatrix(weekId: string, siteId: string): Promise<AttendanceMatrix> {
+  const week = await prisma.week.findUnique({ where: { id: weekId } });
+  if (!week) throw AppError.notFound('No encontramos esa semana.');
+  const site = await prisma.site.findUnique({ where: { id: siteId } });
+  if (!site) throw AppError.notFound('No encontramos esa obra.');
+
+  const dates = weekDates(isoDay(week.startsOn));
+  const payLines = await loadMatrixPayLines(week, [siteId]);
+
+  const otherSiteIds = new Set(
+    payLines.flatMap((payLine) => payLine.attendance.map((day) => day.siteId)).filter((id) => id !== siteId),
+  );
+  const otherSites = await prisma.site.findMany({
+    where: { id: { in: [...otherSiteIds] } },
+    select: { id: true, name: true },
+  });
+  const siteNames = new Map(otherSites.map((other) => [other.id, other.name]));
 
   return {
     week: toWeekView(week),
     site: { id: site.id, name: site.name, signatureCapture: site.signatureCapture },
     dates,
-    rows,
+    rows: buildMatrixRows(payLines, siteId, dates, siteNames),
   };
 }
 

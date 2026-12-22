@@ -13,6 +13,9 @@ export const accessLinkSchema = z.object({
   lastUsedAt: z.string().nullable(),
   createdAt: z.string(),
   sites: z.array(siteRef),
+  viewable: z
+    .boolean()
+    .describe('Si se puede volver a ver; los creados antes de guardarse cifrados no'),
 });
 
 export const createAccessLinkSchema = z.object({
@@ -23,10 +26,12 @@ export const createAccessLinkSchema = z.object({
 
 export const createdAccessLinkSchema = z.object({
   link: accessLinkSchema,
-  token: z.string().describe('Se muestra una sola vez; en la base solo queda su hash.'),
+  token: z.string().describe('El token del link; también queda cifrado para volver a verlo.'),
 });
 
 export const accessLinkPath = z.object({ id: z.string().uuid() });
+
+export const accessLinkTokenSchema = z.object({ token: z.string() });
 
 // ------------------------------------------------------------------ capture (link token)
 
@@ -58,22 +63,17 @@ const MAX_SIGNATURE_CHARS = Math.ceil((MAX_SIGNATURE_BYTES * 4) / 3) + 64;
 export const punchSchema = z.object({
   siteId: z.string().uuid(),
   payLineId: z.string().uuid(),
-  signature: z.string().min(1).max(MAX_SIGNATURE_CHARS).describe('PNG en base64, de 50 KB como máximo.'),
+  signature: z
+    .string()
+    .min(1)
+    .max(MAX_SIGNATURE_CHARS)
+    .describe('PNG en base64, de 50 KB como máximo.'),
 });
 
 export const punchResultSchema = z.object({
   person: checkInPersonSchema,
   dayValue: z.number().nullable(),
   recorded: z.boolean(),
-});
-
-export const checkInSearchQuerySchema = z.object({ q: z.string().trim().min(2).max(80) });
-
-export const checkInSearchHitSchema = z.object({
-  payLineId: z.string(),
-  workerName: z.string(),
-  alias: z.string().nullable(),
-  position: z.string(),
 });
 
 // ------------------------------------------------------------------ signatures in the matrix

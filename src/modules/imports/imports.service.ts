@@ -1,3 +1,4 @@
+import { ensurePosition } from '../positions/positions.service.js';
 import { Prisma } from '@prisma/client';
 import { prisma, type PrismaTransaction } from '../../db/prisma.js';
 import { mondayOf } from './domain/week.js';
@@ -14,7 +15,13 @@ import { cutoffFor } from '../attendance/domain/cutoff.js';
 
 export interface ConfirmResult {
   weekId: string;
-  created: { supervisors: number; sites: number; workers: number; payLines: number; weeklyWages: number };
+  created: {
+    supervisors: number;
+    sites: number;
+    workers: number;
+    payLines: number;
+    weeklyWages: number;
+  };
   reused: { supervisors: number; sites: number; workers: number; payLines: number };
 }
 
@@ -57,7 +64,10 @@ export async function confirmImport(
       const week = await tx.week.upsert({
         where: { startsOn: new Date(`${weekStart}T00:00:00.000Z`) },
         update: {},
-        create: { startsOn: new Date(`${weekStart}T00:00:00.000Z`), cutoffAt: cutoffFor(weekStart) },
+        create: {
+          startsOn: new Date(`${weekStart}T00:00:00.000Z`),
+          cutoffAt: cutoffFor(weekStart),
+        },
       });
 
       // Supervisors, by name: the files identify a residente no other way.
@@ -93,7 +103,11 @@ export async function confirmImport(
         });
         siteIds.set(site.name, row.id);
         created.sites += 1;
-        audits.push({ tableName: 'sites', recordId: row.id, after: { name: site.name, supervisor: site.supervisorName } });
+        audits.push({
+          tableName: 'sites',
+          recordId: row.id,
+          after: { name: site.name, supervisor: site.supervisorName },
+        });
       }
 
       for (const worker of preview.workers) {
@@ -108,12 +122,19 @@ export async function confirmImport(
           });
           workerId = row.id;
           created.workers += 1;
-          audits.push({ tableName: 'workers', recordId: row.id, after: { fullName: worker.fullName } });
+          audits.push({
+            tableName: 'workers',
+            recordId: row.id,
+            after: { fullName: worker.fullName },
+          });
         }
 
         for (const position of worker.positions) {
           // BR-04: one pay line per paid position, each with its own wage.
           const positionName = position.position || 'SIN PUESTO';
+          // The picker learns every puesto the file brings. The pay line keeps the file's spelling,
+          // which is what the next import of the same file will look it up by.
+          await ensurePosition(tx, positionName, context);
           const homeSiteId = siteIds.get(position.siteName) ?? null;
 
           const existingLine = await tx.payLine.findUnique({
@@ -161,7 +182,11 @@ export async function confirmImport(
           audits.push({
             tableName: 'weekly_wages',
             recordId: row.id,
-            after: { worker: worker.fullName, position: positionName, amountCents: position.weeklyWageCents },
+            after: {
+              worker: worker.fullName,
+              position: positionName,
+              amountCents: position.weeklyWageCents,
+            },
           });
         }
       }

@@ -7,13 +7,18 @@ import { dataResponse, errorResponseSchema, registerOperation } from '../../core
 import { signedSignatureUrl } from '../../core/storage.js';
 import { prisma } from '../../db/prisma.js';
 import { requireAccessLink } from './access-link.middleware.js';
-import { createAccessLink, deactivateAccessLink, listAccessLinks } from './access-links.service.js';
-import { getCheckInToday, punchIn, punchOut, searchForCheckIn } from './check-in.service.js';
+import {
+  createAccessLink,
+  deactivateAccessLink,
+  getAccessLinkToken,
+  listAccessLinks,
+  regenerateAccessLink,
+} from './access-links.service.js';
+import { getCheckInToday, punchIn, punchOut } from './check-in.service.js';
 import {
   accessLinkPath,
   accessLinkSchema,
-  checkInSearchHitSchema,
-  checkInSearchQuerySchema,
+  accessLinkTokenSchema,
   checkInTodaySchema,
   createAccessLinkSchema,
   createdAccessLinkSchema,
@@ -39,7 +44,10 @@ registerOperation('get', '/access-links', {
   description: 'Sprint 3B. Activos primero, con sus obras y su último uso.',
   tags: ['check-in'],
   responses: {
-    200: { description: 'Los links', content: { 'application/json': { schema: dataResponse(z.array(accessLinkSchema)) } } },
+    200: {
+      description: 'Los links',
+      content: { 'application/json': { schema: dataResponse(z.array(accessLinkSchema)) } },
+    },
   },
 });
 
@@ -53,11 +61,14 @@ registerOperation('post', '/access-links', {
   summary: 'Crear un link de captura',
   description:
     'Sprint 3B. El de un encargado da acceso a una obra; el de un residente, a una o más. Solo obras con ' +
-    'captura en celular. El token se devuelve una sola vez: en la base queda su hash.',
+    'captura en celular. En la base quedan el hash del token y el token cifrado, para volver a verlo.',
   tags: ['check-in'],
   requestBody: { content: { 'application/json': { schema: createAccessLinkSchema } } },
   responses: {
-    201: { description: 'El link y su token', content: { 'application/json': { schema: dataResponse(createdAccessLinkSchema) } } },
+    201: {
+      description: 'El link y su token',
+      content: { 'application/json': { schema: dataResponse(createdAccessLinkSchema) } },
+    },
     400: { description: 'Obras que no aplican', ...errorResponse },
     404: { description: 'No existe alguna obra', ...errorResponse },
   },
@@ -78,7 +89,10 @@ registerOperation('post', '/access-links/{id}/deactivate', {
   tags: ['check-in'],
   requestParams: { path: accessLinkPath },
   responses: {
-    200: { description: 'El link desactivado', content: { 'application/json': { schema: dataResponse(accessLinkSchema) } } },
+    200: {
+      description: 'El link desactivado',
+      content: { 'application/json': { schema: dataResponse(accessLinkSchema) } },
+    },
     404: { description: 'No existe el link', ...errorResponse },
   },
 });
@@ -89,6 +103,60 @@ checkInRouter.post(
   asyncHandler(async (req, res) => {
     const { id } = validate(accessLinkPath, req.params);
     ok(res, await deactivateAccessLink(id, auditContext(req)));
+  }),
+);
+
+registerOperation('get', '/access-links/{id}/token', {
+  summary: 'Volver a ver un link de captura',
+  description:
+    'El token se guarda cifrado con una llave que solo tiene la API. Los links creados antes no se ' +
+    'pueden ver: se regeneran.',
+  tags: ['check-in'],
+  requestParams: { path: accessLinkPath },
+  responses: {
+    200: {
+      description: 'El token',
+      content: { 'application/json': { schema: dataResponse(accessLinkTokenSchema) } },
+    },
+    404: { description: 'No existe el link', ...errorResponse },
+    409: { description: 'Desactivado, o creado antes de poder guardarse', ...errorResponse },
+  },
+});
+
+checkInRouter.get(
+  '/access-links/:id/token',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id } = validate(accessLinkPath, req.params);
+    // A secret: never kept by a browser or proxy cache.
+    res.setHeader('Cache-Control', 'no-store');
+    ok(res, await getAccessLinkToken(id, auditContext(req)));
+  }),
+);
+
+registerOperation('post', '/access-links/{id}/regenerate', {
+  summary: 'Regenerar un link de captura',
+  description:
+    'Misma persona y obras, dirección nueva. La anterior deja de funcionar de inmediato (BR-16).',
+  tags: ['check-in'],
+  requestParams: { path: accessLinkPath },
+  responses: {
+    200: {
+      description: 'El link y su token nuevo',
+      content: { 'application/json': { schema: dataResponse(createdAccessLinkSchema) } },
+    },
+    404: { description: 'No existe el link', ...errorResponse },
+    409: { description: 'Desactivado', ...errorResponse },
+  },
+});
+
+checkInRouter.post(
+  '/access-links/:id/regenerate',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { id } = validate(accessLinkPath, req.params);
+    res.setHeader('Cache-Control', 'no-store');
+    ok(res, await regenerateAccessLink(id, auditContext(req)));
   }),
 );
 
@@ -109,7 +177,10 @@ registerOperation('get', '/check-in/today', {
   security: linkSecurity,
   requestParams: { query: todayQuerySchema },
   responses: {
-    200: { description: 'La lista del día', content: { 'application/json': { schema: dataResponse(checkInTodaySchema) } } },
+    200: {
+      description: 'La lista del día',
+      content: { 'application/json': { schema: dataResponse(checkInTodaySchema) } },
+    },
     ...linkErrors,
   },
 });
@@ -130,7 +201,10 @@ const punchDoc = (summary: string, description: string) => ({
   security: linkSecurity,
   requestBody: { content: { 'application/json': { schema: punchSchema } } },
   responses: {
-    200: { description: 'La persona con su estado nuevo', content: { 'application/json': { schema: dataResponse(punchResultSchema) } } },
+    200: {
+      description: 'La persona con su estado nuevo',
+      content: { 'application/json': { schema: dataResponse(punchResultSchema) } },
+    },
     ...linkErrors,
     404: { description: 'No existe la persona', ...errorResponse },
     409: { description: 'Ya firmó, o falta la entrada', ...errorResponse },
@@ -141,7 +215,10 @@ const punchDoc = (summary: string, description: string) => ({
 registerOperation(
   'post',
   '/check-in/punch-in',
-  punchDoc('Firma de entrada', 'BR-17. La hora es la del servidor. La firma se guarda en el bucket privado.'),
+  punchDoc(
+    'Firma de entrada',
+    'BR-17. La hora es la del servidor. La firma se guarda en el bucket privado.',
+  ),
 );
 
 checkInRouter.post(
@@ -172,36 +249,19 @@ checkInRouter.post(
   }),
 );
 
-registerOperation('get', '/check-in/workers/search', {
-  summary: 'Buscar a alguien que no está en la lista',
-  description: 'Sprint 3B. Solo nombre y puesto.',
-  tags: ['check-in'],
-  security: linkSecurity,
-  requestParams: { query: checkInSearchQuerySchema },
-  responses: {
-    200: { description: 'Coincidencias', content: { 'application/json': { schema: dataResponse(z.array(checkInSearchHitSchema)) } } },
-    ...linkErrors,
-  },
-});
-
-checkInRouter.get(
-  '/check-in/workers/search',
-  requireAccessLink,
-  asyncHandler(async (req, res) => {
-    const { q } = validate(checkInSearchQuerySchema, req.query);
-    ok(res, await searchForCheckIn(q));
-  }),
-);
-
 // ------------------------------------------------------------------ signatures in the matrix
 
 registerOperation('get', '/punches/{id}/signature', {
   summary: 'Ver una firma',
-  description: 'BR-19. URL firmada de 5 minutos al bucket privado. La firma original nunca se modifica.',
+  description:
+    'BR-19. URL firmada de 5 minutos al bucket privado. La firma original nunca se modifica.',
   tags: ['check-in'],
   requestParams: { path: punchPath },
   responses: {
-    200: { description: 'La URL', content: { 'application/json': { schema: dataResponse(signatureUrlSchema) } } },
+    200: {
+      description: 'La URL',
+      content: { 'application/json': { schema: dataResponse(signatureUrlSchema) } },
+    },
     404: { description: 'No existe la firma', ...errorResponse },
   },
 });
@@ -213,6 +273,9 @@ checkInRouter.get(
     const { id } = validate(punchPath, req.params);
     const punch = await prisma.punch.findUnique({ where: { id }, select: { signaturePath: true } });
     if (!punch) throw AppError.notFound('No encontramos esa firma.');
-    ok(res, { url: await signedSignatureUrl(punch.signaturePath, SIGNATURE_URL_SECONDS), expiresInSeconds: SIGNATURE_URL_SECONDS });
+    ok(res, {
+      url: await signedSignatureUrl(punch.signaturePath, SIGNATURE_URL_SECONDS),
+      expiresInSeconds: SIGNATURE_URL_SECONDS,
+    });
   }),
 );

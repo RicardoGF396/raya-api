@@ -30,6 +30,38 @@ export const searchHitSchema = z.object({
   ),
 });
 
+// ------------------------------------------------------------------ the list
+
+/// What the list can show: everyone active (default), those let go, or all.
+export const WORKER_STATUSES = ['active', 'inactive', 'all'] as const;
+
+export const workerListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(10).max(100).default(50),
+  /// Part of the name, any case, accents or not. Empty lists everyone.
+  q: z.string().trim().max(80).default(''),
+  status: z.enum(WORKER_STATUSES).default('active'),
+  siteId: uuid.optional(),
+  supervisorId: uuid.optional(),
+  /// Only people with a pay line that has no wage yet (BR-06): they block the close.
+  missingWage: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  sort: z.enum(['name', '-name']).default('name'),
+});
+
+export const workerListItemSchema = searchHitSchema.extend({
+  contractReceived: z.boolean(),
+});
+
+export const workerListSchema = z.object({
+  items: z.array(workerListItemSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+});
+
 // ------------------------------------------------------------------ the card
 
 export const workerCardSchema = z.object({
@@ -168,6 +200,31 @@ export const createWorkerResponseSchema = z.object({
 });
 
 export const setActiveSchema = z.object({ active: z.boolean() });
+
+const atLeastOne = (value: Record<string, unknown>) =>
+  Object.values(value).some((field) => field !== undefined);
+
+/// The cells of the Residentes table: rename, or alta/baja.
+export const updateSupervisorSchema = z
+  .object({ name: z.string().min(1).optional(), active: z.boolean().optional() })
+  .refine(atLeastOne, 'Indica qué cambiar.');
+
+/// The cells of the Trabajadores table. Puesto, obra and sueldo are not here on purpose: they
+/// change through a transfer (BR-05) or an authorized wage (BR-06), with their own records.
+export const updateWorkerSchema = z
+  .object({
+    fullName: z.string().min(1).optional(),
+    contractReceived: z.boolean().optional(),
+    active: z.boolean().optional(),
+  })
+  .refine(atLeastOne, 'Indica qué cambiar.');
+
+export const updatedWorkerSchema = z.object({
+  id: z.string(),
+  fullName: z.string(),
+  active: z.boolean(),
+  contractReceived: z.boolean(),
+});
 
 export const listQuerySchema = z.object({
   includeInactive: z

@@ -53,7 +53,13 @@ export async function requireAccessLink(req: Request, res: Response, next: NextF
 
     const link = await prisma.accessLink.findUnique({
       where: { tokenHash: hashAccessToken(token) },
-      include: { sites: { include: { site: { select: { id: true, name: true, active: true, signatureCapture: true } } } } },
+      include: {
+        sites: {
+          include: {
+            site: { select: { id: true, name: true, active: true, signatureCapture: true } },
+          },
+        },
+      },
     });
     if (!link) throw new AppError('invalid_token', 401);
     // Deactivating takes effect on the very next request: nothing about a link is cached.

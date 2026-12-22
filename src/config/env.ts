@@ -21,6 +21,18 @@ const envSchema = z.object({
   /// Defaults to the project's endpoint; the dashboard also gives it verbatim.
   SUPABASE_JWKS_URL: z.string().url().optional(),
   SIGNATURES_BUCKET: z.string().default('signatures'),
+  /// The Supabase plan, for the space meter in the sidebar: its limits live in the usage module.
+  SUPABASE_PLAN: z.enum(['free', 'pro']).default('free'),
+  /// 32 random bytes, base64, that encrypt capture links so Normis can see them again (AES-256-GCM).
+  /// Optional: without it links still work, they just cannot be shown after they are created.
+  /// Generate with `openssl rand -base64 32`. Changing it makes the stored links unreadable.
+  ACCESS_LINK_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .refine((value) => Buffer.from(value, 'base64').length === 32, 'Debe ser de 32 bytes en base64.')
+      .optional(),
+  ),
 
   CORS_ORIGINS: z
     .string()
@@ -52,6 +64,8 @@ const testDefaults: NodeJS.ProcessEnv = {
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/raya_test',
   SUPABASE_URL: 'https://test.supabase.co',
   SUPABASE_SECRET_KEY: 'sb_secret_test',
+  // Fictional, for tests only: 32 zero bytes.
+  ACCESS_LINK_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
 };
 
 if (process.env.NODE_ENV === 'test') {

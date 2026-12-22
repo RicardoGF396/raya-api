@@ -18,7 +18,8 @@ export function decodeSignature(input: string): SignatureResult {
   if (base64.length === 0) return { ok: false, problem: 'empty' };
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return { ok: false, problem: 'not_base64' };
   // Checked on the encoded length first, so a huge string is never decoded.
-  if (Math.floor((base64.length * 3) / 4) > MAX_SIGNATURE_BYTES + 2) return { ok: false, problem: 'too_large' };
+  if (Math.floor((base64.length * 3) / 4) > MAX_SIGNATURE_BYTES + 2)
+    return { ok: false, problem: 'too_large' };
 
   const png = Buffer.from(base64, 'base64');
   if (png.length > MAX_SIGNATURE_BYTES) return { ok: false, problem: 'too_large' };

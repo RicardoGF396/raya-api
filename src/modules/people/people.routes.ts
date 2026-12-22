@@ -4,7 +4,7 @@ import { requireAuth } from '../../core/auth.js';
 import { asyncHandler, ok, validate } from '../../core/http.js';
 import { dataResponse, errorResponseSchema, registerOperation } from '../../core/openapi.js';
 import { AppError } from '../../core/errors.js';
-import { getPayLineWeek, getWorkerCard, searchWorkers } from './people.service.js';
+import { getPayLineWeek, getWorkerCard, listWorkers, searchWorkers } from './people.service.js';
 import { createTransfer } from './transfers.service.js';
 import { authorizeWeeklyWage } from './wages.service.js';
 import {
@@ -13,8 +13,8 @@ import {
   createWorker,
   listSites,
   listSupervisors,
-  setSupervisorActive,
-  setWorkerActive,
+  updateSupervisor,
+  updateWorker,
   updateSite,
 } from './catalog.service.js';
 import {
@@ -26,7 +26,9 @@ import {
   listQuerySchema,
   searchHitSchema,
   searchQuerySchema,
-  setActiveSchema,
+  updatedWorkerSchema,
+  updateSupervisorSchema,
+  updateWorkerSchema,
   siteSchema,
   supervisorSchema,
   transferRequestSchema,
@@ -36,6 +38,8 @@ import {
   wageResponseSchema,
   weekViewQuerySchema,
   workerCardSchema,
+  workerListQuerySchema,
+  workerListSchema,
 } from './people.schemas.js';
 
 export const peopleRouter = Router();
@@ -71,6 +75,34 @@ peopleRouter.get(
       includeInactive: query.includeInactive,
     });
     ok(res, hits);
+  }),
+);
+
+// ------------------------------------------------------------------ the list
+
+registerOperation('get', '/workers', {
+  summary: 'Lista de trabajadores, por páginas',
+  description:
+    'La tabla de Trabajadores. Pagina y filtra en el servidor: por nombre (sin acentos ni ' +
+    'mayúsculas), estado, obra, residente y quién no tiene sueldo todavía (BR-06). Ordena por nombre.',
+  tags: ['people'],
+  requestParams: { query: workerListQuerySchema },
+  responses: {
+    200: {
+      description: 'Una página de la lista y el total que coincide',
+      content: { 'application/json': { schema: dataResponse(workerListSchema) } },
+    },
+    400: { description: 'Filtros inválidos', ...errorResponse },
+    401: { description: 'Sin sesión', ...errorResponse },
+  },
+});
+
+peopleRouter.get(
+  '/workers',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const query = validate(workerListQuerySchema, req.query);
+    ok(res, await listWorkers(query));
   }),
 );
 
@@ -237,11 +269,13 @@ peopleRouter.post(
 );
 
 registerOperation('patch', '/supervisors/{id}', {
-  summary: 'Dar de alta o de baja un residente',
-  description: 'Sprint 2. Una baja desactiva; nada se borra, porque hay nómina colgando (BR-16).',
+  summary: 'Cambiar el nombre de un residente, o darlo de alta o de baja',
+  description:
+    'Sprint 2. Una baja desactiva; nada se borra, porque hay nómina colgando (BR-16). El nombre ' +
+    'se edita desde la tabla de Residentes y sigue siendo único.',
   tags: ['catalog'],
   requestParams: { path: z.object({ id: z.string().uuid() }) },
-  requestBody: { content: { 'application/json': { schema: setActiveSchema } } },
+  requestBody: { content: { 'application/json': { schema: updateSupervisorSchema } } },
   responses: {
     200: {
       description: 'Actualizado',
@@ -255,8 +289,8 @@ peopleRouter.patch(
   '/supervisors/:id',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const body = validate(setActiveSchema, req.body);
-    ok(res, await setSupervisorActive(req.params.id as string, body.active, auditContext(req)));
+    const body = validate(updateSupervisorSchema, req.body);
+    ok(res, await updateSupervisor(req.params.id as string, body, auditContext(req)));
   }),
 );
 
@@ -360,13 +394,16 @@ peopleRouter.post(
 );
 
 registerOperation('patch', '/workers/{id}', {
-  summary: 'Dar de alta o de baja a un trabajador',
-  description: 'Sprint 2. Una baja desactiva a la persona y sus líneas de pago; nada se borra.',
+  summary: 'Editar nombre, contrato o estado de un trabajador',
+  description:
+    'Sprint 2. Una baja desactiva a la persona y sus líneas de pago; nada se borra. Puesto, obra ' +
+    'y sueldo no se editan aquí: cambian con un movimiento (BR-05) o un sueldo autorizado (BR-06).',
   tags: ['catalog'],
   requestParams: { path: z.object({ id: z.string().uuid() }) },
-  requestBody: { content: { 'application/json': { schema: setActiveSchema } } },
+  requestBody: { content: { 'application/json': { schema: updateWorkerSchema } } },
   responses: {
-    200: { description: 'Actualizado', content: { 'application/json': { schema: dataResponse(z.object({ id: z.string(), fullName: z.string(), active: z.boolean() })) } } },
+    200: { description: 'Actualizado', content: { 'application/json': { schema: dataResponse(updatedWorkerSchema) } } },
+    409: { description: 'Ya hay alguien con ese nombre', ...errorResponse },
     404: { description: 'No existe', ...errorResponse },
   },
 });
@@ -375,7 +412,13 @@ peopleRouter.patch(
   '/workers/:id',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const body = validate(setActiveSchema, req.body);
-    ok(res, await setWorkerActive(req.params.id as string, body.active, auditContext(req)));
+    const body = validate(updateWorkerSchema, req.body);
+    const worker = await updateWorker(req.params.id as string, body, auditContext(req));
+    ok(res, {
+      id: worker.id,
+      fullName: worker.fullName,
+      active: worker.active,
+      contractReceived: worker.contractReceived,
+    });
   }),
 );

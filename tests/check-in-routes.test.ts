@@ -9,7 +9,6 @@ describe('the capture endpoints', () => {
       request(app).get('/api/v1/check-in/today'),
       request(app).post('/api/v1/check-in/punch-in').send({}),
       request(app).post('/api/v1/check-in/punch-out').send({}),
-      request(app).get('/api/v1/check-in/workers/search?q=juan'),
     ]) {
       const response = await call;
       expect(response.status).toBe(401);
@@ -25,6 +24,8 @@ describe('the capture endpoints', () => {
     expect((await request(app).get('/api/v1/access-links')).status).toBe(401);
     expect((await request(app).post('/api/v1/access-links').send({})).status).toBe(401);
     expect((await request(app).post(`/api/v1/access-links/${id}/deactivate`)).status).toBe(401);
+    expect((await request(app).get(`/api/v1/access-links/${id}/token`)).status).toBe(401);
+    expect((await request(app).post(`/api/v1/access-links/${id}/regenerate`)).status).toBe(401);
     expect((await request(app).get(`/api/v1/punches/${id}/signature`)).status).toBe(401);
   });
 

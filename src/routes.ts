@@ -8,13 +8,17 @@ import { importsRouter } from './modules/imports/imports.routes.js';
 import { payItemsRouter } from './modules/pay-items/pay-items.routes.js';
 import { payrollRouter } from './modules/payroll/payroll.routes.js';
 import { peopleRouter } from './modules/people/people.routes.js';
+import { positionsRouter } from './modules/positions/positions.routes.js';
+import { usageRouter } from './modules/usage/usage.routes.js';
 
 /// Every module mounts here. One router per module, same shape for all of them.
 export const apiRouter = Router();
 
 apiRouter.use(healthRouter);
+apiRouter.use(usageRouter);
 apiRouter.use(importsRouter);
 apiRouter.use(peopleRouter);
+apiRouter.use(positionsRouter);
 apiRouter.use(payrollRouter);
 apiRouter.use(attendanceRouter);
 apiRouter.use(checkInRouter);
