@@ -61,3 +61,69 @@ describe('the matrix at a site that captures on the phone', () => {
     expect(b).toMatchObject({ value: null, conflict: false, addedOnSite: true, punchOut: null, punchIn: { id: 'in-b', outsideHours: true } });
   });
 });
+
+describe('what each site of the matrix pays (BR-02)', () => {
+  it('splits the week exactly as the payroll does, so the sites never drift a cent', async () => {
+    // $1,000 a week: ½ day at A, ½ at B, 2 at C. Rounded site by site: $90.91 + $90.91 + $363.64 =
+    // $545.46. The payroll pays $545.45 once, and the sites must add up to that.
+    const A = SITE;
+    const B = ELSEWHERE;
+    const C = '00000000-0000-4000-8000-0000000000b3';
+    const attendance = [
+      {
+        date: day('2026-12-21'),
+        siteId: A,
+        value: new Prisma.Decimal(0.5),
+        overtimeCents: 0,
+        source: 'paper',
+        isLate: false,
+      },
+      {
+        date: day('2026-12-22'),
+        siteId: B,
+        value: new Prisma.Decimal(0.5),
+        overtimeCents: 0,
+        source: 'paper',
+        isLate: false,
+      },
+      {
+        date: day('2026-12-23'),
+        siteId: C,
+        value: new Prisma.Decimal(1),
+        overtimeCents: 0,
+        source: 'paper',
+        isLate: false,
+      },
+      {
+        date: day('2026-12-24'),
+        siteId: C,
+        value: new Prisma.Decimal(1),
+        overtimeCents: 0,
+        source: 'paper',
+        isLate: false,
+      },
+    ];
+    db.week.findUnique.mockResolvedValue({
+      id: 'week',
+      startsOn: day('2026-12-21'),
+      cutoffAt: new Date('2026-12-25T18:00:00Z'),
+      status: 'open',
+    });
+    db.site.findMany.mockResolvedValue([
+      { id: A, name: 'Obra Uno' },
+      { id: B, name: 'Obra Dos' },
+      { id: C, name: 'Obra Tres' },
+    ]);
+    db.payLine.findMany.mockResolvedValue([
+      payLine('a', A, { attendance, weeklyWages: [{ amountCents: 100_000, revision: 1 }] }),
+    ]);
+
+    let total = 0;
+    for (const siteId of [A, B, C]) {
+      db.site.findUnique.mockResolvedValue({ id: siteId, name: 'Obra', signatureCapture: false });
+      const matrix = await getAttendanceMatrix('week', siteId);
+      total += matrix.rows[0]!.payCents!;
+    }
+    expect(total).toBe(54_545);
+  });
+});

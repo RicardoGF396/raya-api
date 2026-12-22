@@ -4,7 +4,7 @@ import { AppError } from '../../core/errors.js';
 import { writeAuditLog, writeAuditLogs, type AuditEntry } from '../../core/audit.js';
 import { mondayOf } from '../imports/domain/week.js';
 import { siteOnDate, weekDates, type TransferRecord } from '../people/domain/site-by-day.js';
-import { payForDaysCents } from '../payroll/domain/pay.js';
+import { payForLine } from '../payroll/domain/payroll.js';
 import { cutoffFor, isLate } from './domain/cutoff.js';
 import { buildDefaultAttendance } from './domain/default-attendance.js';
 import { findDayLimitViolations, type DayEntry } from './domain/day-limit.js';
@@ -189,6 +189,32 @@ export interface AttendanceMatrix {
   rows: MatrixRow[];
 }
 
+/**
+ * What a pay line earns at one site this week: its share of the whole week's pay, split between
+ * sites exactly as the payroll does (BR-02), plus the overtime recorded here. Rounding each site on
+ * its own could be a cent off the Semanas screen; this never is.
+ */
+function payHere(
+  payLineId: string,
+  weeklyWageCents: number,
+  week: Array<{ siteId: string; value: Prisma.Decimal | number; overtimeCents: number }>,
+  siteId: string,
+): number {
+  const pay = payForLine({
+    payLineId,
+    workerId: '',
+    workerName: '',
+    alias: null,
+    position: '',
+    weeklyWageCents,
+    days: week.map((day) => ({ siteId: day.siteId, value: Number(day.value), overtimeCents: day.overtimeCents })),
+    payItems: [],
+    adjustments: [],
+  });
+  const share = pay.sites.find((site) => site.siteId === siteId);
+  return share ? share.wageCents + share.overtimeCents : 0;
+}
+
 export async function getAttendanceMatrix(weekId: string, siteId: string): Promise<AttendanceMatrix> {
   const week = await prisma.week.findUnique({ where: { id: weekId } });
   if (!week) throw AppError.notFound('No encontramos esa semana.');
@@ -297,7 +323,7 @@ export async function getAttendanceMatrix(weekId: string, siteId: string): Promi
       cells,
       days,
       overtimeCents,
-      payCents: weeklyWageCents === null ? null : payForDaysCents(weeklyWageCents, days) + overtimeCents,
+      payCents: weeklyWageCents === null ? null : payHere(payLine.id, weeklyWageCents, payLine.attendance, siteId),
     });
   }
 
