@@ -20,6 +20,10 @@ export function createApp() {
       origin: env.CORS_ORIGINS,
       credentials: true,
       allowedHeaders: ['Content-Type', 'Authorization', 'x-access-token'],
+      // Every request from the web carries a session, so the browser asks first (a preflight). Without
+      // this it asks again every 5 seconds, adding a round trip to almost every read. Two hours is
+      // the most Chrome keeps the answer.
+      maxAge: 7200,
     }),
   );
   // Signatures arrive as base64 PNG of at most 50 KB (sprint 3B).
