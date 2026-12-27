@@ -86,7 +86,9 @@ const db = {
 vi.mock('../src/db/prisma.js', () => ({ prisma: db }));
 
 const { getAttendanceMatrix } = await import('../src/modules/attendance/attendance.service.js');
-const { getSiteProgress } = await import('../src/modules/attendance/site-progress.service.js');
+const { getSiteProgress, payLinesBySite } =
+  await import('../src/modules/attendance/site-progress.service.js');
+const { buildMatrixRows } = await import('../src/modules/attendance/attendance.service.js');
 const { siteIssues } = await import('../src/modules/attendance/domain/site-progress.js');
 
 describe('the list of sites and each site’s grid', () => {
@@ -115,5 +117,20 @@ describe('the list of sites and each site’s grid', () => {
     db.payLine.findMany.mockClear();
     await getSiteProgress('week');
     expect(db.payLine.findMany).toHaveBeenCalledOnce();
+  });
+
+  it('hands each site only its own people, and builds the same rows from them', () => {
+    const dates = ['21', '22', '23', '24', '25', '26', '27'].map((d) => `2026-12-${d}`);
+    const lines = PAY_LINES as unknown as Parameters<typeof buildMatrixRows>[0];
+    const bySite = payLinesBySite(lines);
+
+    for (const site of SITES) {
+      expect(buildMatrixRows(bySite.get(site.id) ?? [], site.id, dates, new Map())).toEqual(
+        buildMatrixRows(lines, site.id, dates, new Map()),
+      );
+    }
+    // Moved from the north site and signed at the south one: on both lists. Only ever north: not south.
+    expect(bySite.get(SOUTH)!.map((line) => line.id).sort()).toEqual(['b', 'c']);
+    expect(bySite.get(NORTH)!.map((line) => line.id).sort()).toEqual(['a', 'b', 'c', 'd']);
   });
 });

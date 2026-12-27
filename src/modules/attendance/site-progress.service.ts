@@ -2,7 +2,7 @@ import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../core/errors.js';
 import { writeAuditLog } from '../../core/audit.js';
 import { weekDates } from '../people/domain/site-by-day.js';
-import { buildMatrixRows, loadMatrixPayLines } from './attendance.service.js';
+import { buildMatrixRows, loadMatrixPayLines, type MatrixPayLine } from './attendance.service.js';
 import { lockOpenWeek } from './week-lock.js';
 import {
   siteIssues,
@@ -32,6 +32,31 @@ const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const asDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 /// The list never shows where else someone worked, so the other sites' names are not read.
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The pay lines that can have a row on each site: placed there (home site or a transfer) or with
+ * a day or a signature there. `buildMatrixRows` drops every other line, so handing each site only
+ * its own keeps the result and spares going through every line of the week once per site.
+ */
+export function payLinesBySite(payLines: readonly MatrixPayLine[]): Map<string, MatrixPayLine[]> {
+  const bySite = new Map<string, MatrixPayLine[]>();
+  for (const payLine of payLines) {
+    const touched = new Set<string>();
+    if (payLine.homeSiteId) touched.add(payLine.homeSiteId);
+    for (const transfer of payLine.transfers) {
+      touched.add(transfer.toSiteId);
+      if (transfer.fromSiteId) touched.add(transfer.fromSiteId);
+    }
+    for (const day of payLine.attendance) touched.add(day.siteId);
+    for (const punch of payLine.punches) touched.add(punch.siteId);
+    for (const siteId of touched) {
+      const lines = bySite.get(siteId);
+      if (lines) lines.push(payLine);
+      else bySite.set(siteId, [payLine]);
+    }
+  }
+  return bySite;
+}
 
 export async function getSiteProgress(
   weekId: string,
@@ -76,8 +101,9 @@ export async function getSiteProgress(
     if (at && (!known || at > known)) lastChange.set(punch.siteId, at);
   }
 
+  const linesOf = payLinesBySite(payLines);
   return sites.map((site) => {
-    const issues = siteIssues(buildMatrixRows(payLines, site.id, dates, NO_NAMES));
+    const issues = siteIssues(buildMatrixRows(linesOf.get(site.id) ?? [], site.id, dates, NO_NAMES));
     const reviewedAt = reviewOf.get(site.id) ?? null;
     const { status, reviewCurrent } = siteStatus(
       issues,
