@@ -6,7 +6,10 @@ generator client {
   provider        = "prisma-client-js"
   // Lets the pg_trgm extension live in this file instead of in loose SQL, so the drift check in
   // CI compares like with like.
-  previewFeatures = ["postgresqlExtensions"]
+  // relationJoins: an `include` is read in the same query as its parent (a JOIN) instead of one
+  // query per relation. The database is a region away from the functions, so every query costs a
+  // round trip; this halves them on the attendance grid, the payroll and the reports.
+  previewFeatures = ["postgresqlExtensions", "relationJoins"]
 }
 
 datasource db {
