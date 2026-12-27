@@ -17,9 +17,13 @@ La especificación completa — reglas de negocio, modelo de datos y plan de spr
 npm install
 cp .env.example .env     # completa las credenciales de Supabase
 npm run db:migrate       # crea el esquema
-npm run db:seed          # datos ficticios: 3 residentes, 6 obras, 30 trabajadores
+npm run db:seed          # datos ficticios; se niega si RAYA_ENV no es staging o development
 npm run dev
 ```
+
+Para probar sin tocar la nómina real hay un ambiente aparte, staging, con su propia base y datos
+ficticios: ver [docs/staging.md](docs/staging.md) (`npm run dev:staging`, `db:deploy:staging`,
+`db:seed:staging`, `db:reset:staging`).
 
 - API: `http://localhost:3000/api/v1`
 - Documentación: `http://localhost:3000/api/docs`

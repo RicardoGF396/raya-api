@@ -2,11 +2,16 @@
  * Fictional seed data. Real names, phone numbers and wages never enter this repo
  * (see docs/spec.md, "Datos reales"): 3 supervisors, 6 sites and 30 workers.
  */
+import 'dotenv/config';
 import { PrismaClient, type AccessLinkRole } from '@prisma/client';
+import { CONNECTION_KEYS, assertDisposable, assertEnvFileHolds, stageFrom } from '../src/config/stage.js';
 import { workerKey } from '../src/modules/imports/domain/normalize.js';
 import { cutoffFor } from '../src/modules/attendance/domain/cutoff.js';
 
-const prisma = new PrismaClient();
+// Before any connection: the seed writes, so it never runs against production.
+assertEnvFileHolds(CONNECTION_KEYS);
+assertDisposable(stageFrom(process.env.RAYA_ENV), 'seed the database');
+const prisma = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
 
 const SUPERVISORS = ['Residente Demo Uno', 'Residente Demo Dos', 'Residente Demo Tres'];
 

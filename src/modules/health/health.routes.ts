@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { env } from '../../config/env.js';
+import { env, stage } from '../../config/env.js';
 import { optionalAuth } from '../../core/auth.js';
 import { asyncHandler } from '../../core/http.js';
 import { dataResponse, errorResponseSchema, registerOperation } from '../../core/openapi.js';
@@ -35,6 +35,7 @@ healthRouter.get(
       status: database === 'up' ? 'ok' : 'degraded',
       version: process.env.npm_package_version ?? '0.1.0',
       environment: env.NODE_ENV,
+      stage,
       database,
       user: req.user ? { id: req.user.id, email: req.user.email } : null,
       timestamp: new Date().toISOString(),

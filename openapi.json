@@ -4839,6 +4839,14 @@
                         "environment": {
                           "type": "string"
                         },
+                        "stage": {
+                          "type": "string",
+                          "enum": [
+                            "production",
+                            "staging",
+                            "development"
+                          ]
+                        },
                         "database": {
                           "type": "string",
                           "enum": [
@@ -4871,6 +4879,7 @@
                         "status",
                         "version",
                         "environment",
+                        "stage",
                         "database",
                         "user",
                         "timestamp"

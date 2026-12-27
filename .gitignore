@@ -12,3 +12,6 @@ coverage/
 *.csv
 /data/
 .env*
+# Templates hold no secrets; the filled-in files stay ignored.
+!.env.example
+!.env.staging.example

@@ -1,5 +1,8 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { CONNECTION_KEYS, STAGES, assertEnvFileHolds, stageFrom } from './stage.js';
+
+assertEnvFileHolds(CONNECTION_KEYS);
 
 const booleanish = z
   .enum(['true', 'false'])
@@ -8,6 +11,8 @@ const booleanish = z
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /// Which data this is: production (the default), staging or development. See stage.ts.
+  RAYA_ENV: z.enum(STAGES).optional(),
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
@@ -77,3 +82,5 @@ if (process.env.NODE_ENV === 'test') {
 export const env = loadEnv();
 export const isProduction = env.NODE_ENV === 'production';
 export const isTest = env.NODE_ENV === 'test';
+/// Production unless RAYA_ENV says otherwise.
+export const stage = stageFrom(env.RAYA_ENV);

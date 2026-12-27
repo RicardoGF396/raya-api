@@ -20,6 +20,8 @@ describe('GET /api/v1/health', () => {
     expect(response.body.data.status).toBe('ok');
     expect(response.body.data.database).toBe('up');
     expect(response.body.data.user).toBeNull();
+    // RAYA_ENV is unset in tests: unless told otherwise, the data is treated as real.
+    expect(response.body.data.stage).toBe('production');
   });
 
   it('answers 503 when the database is down', async () => {
