@@ -162,23 +162,55 @@ export interface WeekSummary {
   closedAt: string | null;
 }
 
+/// A closed week's totals, read inside Postgres from the copy saved at closing.
+interface SavedTotals {
+  weekId: string;
+  people: number;
+  payrollCents: bigint;
+  envelopesCents: bigint;
+}
+
 /// Every week, newest first, with its payroll total: live for an open week, saved for a closed one.
 export async function listWeekSummaries(): Promise<WeekSummary[]> {
   const weeks = await prisma.week.findMany({
     orderBy: { startsOn: 'desc' },
-    include: { closure: true },
+    select: {
+      id: true,
+      startsOn: true,
+      cutoffAt: true,
+      status: true,
+      closure: { select: { closedAt: true } },
+    },
   });
+  // Only three numbers of each saved copy are shown, so only those leave the database. The copy
+  // holds every person of the week; loading them all grew this list by a week's payroll per week.
+  const saved = weeks.some((week) => week.closure)
+    ? await prisma.$queryRaw<SavedTotals[]>`
+        SELECT week_id AS "weekId",
+               jsonb_array_length(snapshot->'people')::int AS people,
+               (snapshot->'totals'->>'payrollCents')::bigint AS "payrollCents",
+               (snapshot->'totals'->>'envelopesCents')::bigint AS "envelopesCents"
+          FROM week_closures`
+    : [];
+  const savedByWeek = new Map(saved.map((row) => [row.weekId, row]));
+
   const summaries: WeekSummary[] = [];
   for (const week of weeks) {
-    const payroll =
-      week.status === 'closed' && week.closure
-        ? (week.closure.snapshot as unknown as ClosureSnapshot)
-        : await calculatePayroll(prisma, week.id);
+    const copy = week.status === 'closed' ? savedByWeek.get(week.id) : undefined;
+    const totals = copy
+      ? {
+          people: copy.people,
+          payrollCents: Number(copy.payrollCents),
+          envelopesCents: Number(copy.envelopesCents),
+        }
+      : await calculatePayroll(prisma, week.id).then((payroll) => ({
+          people: payroll.people.length,
+          payrollCents: payroll.totals.payrollCents,
+          envelopesCents: payroll.totals.envelopesCents,
+        }));
     summaries.push({
       week: toWeekView(week),
-      people: payroll.people.length,
-      payrollCents: payroll.totals.payrollCents,
-      envelopesCents: payroll.totals.envelopesCents,
+      ...totals,
       closedAt: week.closure?.closedAt.toISOString() ?? null,
     });
   }
