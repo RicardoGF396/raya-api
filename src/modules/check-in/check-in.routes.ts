@@ -60,8 +60,10 @@ checkInRouter.get(
 registerOperation('post', '/access-links', {
   summary: 'Crear un link de captura',
   description:
-    'Sprint 3B. El de un encargado da acceso a una obra; el de un residente, a una o más. Solo obras con ' +
-    'captura en celular. En la base quedan el hash del token y el token cifrado, para volver a verlo.',
+    'Sprint 3B. Para una persona de los catálogos: el encargado es un trabajador (cobra raya) y su link da ' +
+    'acceso a la obra donde trabaja; el residente, a sus obras. Las obras no se guardan: se leen en cada ' +
+    'petición, solo las que tienen captura en celular. Una persona tiene a lo más un link activo. En la ' +
+    'base quedan el hash del token y el token cifrado, para volver a verlo.',
   tags: ['check-in'],
   requestBody: { content: { 'application/json': { schema: createAccessLinkSchema } } },
   responses: {
@@ -69,8 +71,9 @@ registerOperation('post', '/access-links', {
       description: 'El link y su token',
       content: { 'application/json': { schema: dataResponse(createdAccessLinkSchema) } },
     },
-    400: { description: 'Obras que no aplican', ...errorResponse },
-    404: { description: 'No existe alguna obra', ...errorResponse },
+    400: { description: 'La persona está dada de baja o no tiene obras con captura', ...errorResponse },
+    404: { description: 'No existe el trabajador o el residente', ...errorResponse },
+    409: { description: 'La persona ya tiene un link activo', ...errorResponse },
   },
 });
 

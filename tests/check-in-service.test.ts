@@ -119,16 +119,21 @@ async function runMiddleware(token: string | undefined) {
 
 describe('the capture link token', () => {
   const token = generateAccessToken();
+  // A foreman is a worker; their link opens the sites of their pay lines, read on each request.
   const activeLink = {
     id: LINK,
-    holderName: 'Encargado Ficticio',
     role: 'foreman',
     active: true,
     lastUsedAt: null,
-    sites: [
-      { site: { id: SITE, name: 'Obra Uno', active: true, signatureCapture: true } },
-      { site: { id: OTHER_SITE, name: 'Obra en papel', active: true, signatureCapture: false } },
-    ],
+    worker: {
+      id: 'worker-foreman',
+      fullName: 'Encargado Ficticio',
+      payLines: [
+        { homeSite: { id: SITE, name: 'Obra Uno', active: true, signatureCapture: true } },
+        { homeSite: { id: OTHER_SITE, name: 'Obra en papel', active: true, signatureCapture: false } },
+      ],
+    },
+    supervisor: null,
   };
 
   it('is refused when missing or malformed, without touching the database', async () => {
@@ -158,7 +163,11 @@ describe('the capture link token', () => {
     db.$queryRaw.mockResolvedValue([{ requests: 2 }]);
     const { req, next } = await runMiddleware(token);
     expect(next).toHaveBeenCalledWith();
-    expect(req.accessLink).toMatchObject({ id: LINK, sites: [{ id: SITE, name: 'Obra Uno' }] });
+    expect(req.accessLink).toMatchObject({
+      id: LINK,
+      holderName: 'Encargado Ficticio',
+      sites: [{ id: SITE, name: 'Obra Uno' }],
+    });
   });
 
   it('answers 429 with Retry-After past sixty requests in a minute', async () => {

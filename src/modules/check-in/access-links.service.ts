@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../core/errors.js';
 import { writeAuditLog } from '../../core/audit.js';
@@ -9,15 +10,19 @@ import {
   hashAccessToken,
 } from '../../core/access-token.js';
 import { logger } from '../../core/logger.js';
+import { captureSites, holderInclude, linkHolder, type LinkHolderRow } from './domain/link-holder.js';
 
 /**
- * Capture links, as Normis manages them (sprint 3B). A foreman's link opens one site; a
- * supervisor's, every site of theirs it lists. Only sites that capture on the phone qualify.
+ * Capture links, as Normis manages them (sprint 3B). Each belongs to a person from the catalogs: a
+ * foreman is a worker, a supervisor a residente. The sites a link opens are theirs, read each time
+ * (see `domain/link-holder.ts`); only sites that capture on the phone qualify.
  */
 
 export interface AccessLinkView {
   id: string;
   holderName: string;
+  /// The worker (foreman) or residente (supervisor) the link belongs to.
+  holderId: string;
   role: 'foreman' | 'supervisor';
   active: boolean;
   lastUsedAt: string | null;
@@ -28,31 +33,30 @@ export interface AccessLinkView {
   viewable: boolean;
 }
 
-type LinkRow = {
+type LinkRow = LinkHolderRow & {
   id: string;
-  holderName: string;
-  role: 'foreman' | 'supervisor';
   active: boolean;
   lastUsedAt: Date | null;
   createdAt: Date;
   tokenCiphertext: string | null;
-  sites: Array<{ site: { id: string; name: string } }>;
 };
 
 function toView(link: LinkRow): AccessLinkView {
+  const holder = linkHolder(link);
   return {
     id: link.id,
-    holderName: link.holderName,
+    holderName: holder.name,
+    holderId: holder.id,
     role: link.role,
     active: link.active,
     lastUsedAt: link.lastUsedAt?.toISOString() ?? null,
     createdAt: link.createdAt.toISOString(),
-    sites: link.sites.map((entry) => entry.site).sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    sites: holder.sites,
     viewable: link.active && link.tokenCiphertext !== null,
   };
 }
 
-const withSites = { sites: { include: { site: { select: { id: true, name: true } } } } } as const;
+const withSites = holderInclude;
 
 export async function listAccessLinks(): Promise<AccessLinkView[]> {
   const links = await prisma.accessLink.findMany({
@@ -68,56 +72,95 @@ export interface CreatedAccessLink {
   token: string;
 }
 
+export type CreateAccessLinkInput =
+  | { role: 'foreman'; workerId: string }
+  | { role: 'supervisor'; supervisorId: string };
+
+const siteFields = { id: true, name: true, active: true, signatureCapture: true } as const;
+
+/// The person the link is for, checked: they exist, are active, and have a site that captures on
+/// the phone — a link that opens nothing would only confuse whoever receives it.
+async function holderFor(input: CreateAccessLinkInput) {
+  if (input.role === 'foreman') {
+    const worker = await prisma.worker.findUnique({
+      where: { id: input.workerId },
+      select: {
+        fullName: true,
+        active: true,
+        payLines: { where: { active: true }, select: { homeSite: { select: siteFields } } },
+      },
+    });
+    if (!worker) throw AppError.notFound('No encontramos a ese trabajador.');
+    if (!worker.active) throw AppError.badRequest(`${worker.fullName} está dado de baja.`);
+    if (captureSites(worker.payLines.map((line) => line.homeSite)).length === 0) {
+      throw AppError.badRequest(
+        `${worker.fullName} no trabaja en ninguna obra con captura en celular. Actívala en la obra o muévelo a una que la tenga.`,
+      );
+    }
+    return { name: worker.fullName, where: { workerId: input.workerId } };
+  }
+  const supervisor = await prisma.supervisor.findUnique({
+    where: { id: input.supervisorId },
+    select: { name: true, active: true, sites: { select: siteFields } },
+  });
+  if (!supervisor) throw AppError.notFound('No encontramos a ese residente.');
+  if (!supervisor.active) throw AppError.badRequest(`${supervisor.name} está dado de baja.`);
+  if (captureSites(supervisor.sites).length === 0) {
+    throw AppError.badRequest(
+      `Ninguna obra de ${supervisor.name} tiene captura en celular. Actívala en Obras antes de crear su link.`,
+    );
+  }
+  return { name: supervisor.name, where: { supervisorId: input.supervisorId } };
+}
+
 export async function createAccessLink(
-  input: { holderName: string; role: 'foreman' | 'supervisor'; siteIds: string[] },
+  input: CreateAccessLinkInput,
   context: { userId: string | null },
 ): Promise<CreatedAccessLink> {
-  const siteIds = [...new Set(input.siteIds)];
-  if (siteIds.length === 0) throw AppError.badRequest('Elige al menos una obra.');
-  if (input.role === 'foreman' && siteIds.length !== 1) {
-    throw AppError.badRequest('El link de un encargado da acceso a una sola obra.');
-  }
-
-  const sites = await prisma.site.findMany({ where: { id: { in: siteIds } } });
-  if (sites.length !== siteIds.length)
-    throw AppError.notFound('No encontramos alguna de las obras.');
-  const inactive = sites.find((site) => !site.active);
-  if (inactive) throw AppError.badRequest(`La obra ${inactive.name} está dada de baja.`);
-  const paper = sites.find((site) => !site.signatureCapture);
-  if (paper) {
-    throw AppError.badRequest(
-      `La obra ${paper.name} sigue en papel. Activa la captura en celular en la obra antes de crear su link.`,
+  const holder = await holderFor(input);
+  const alreadyLinked = () =>
+    AppError.conflict(
+      'conflict',
+      `${holder.name} ya tiene un link activo. Si lo perdió, regenéralo desde la lista.`,
     );
+  if (await prisma.accessLink.findFirst({ where: { ...holder.where, active: true } })) {
+    throw alreadyLinked();
   }
 
   const token = generateAccessToken();
   // The id is chosen here: the encrypted token is bound to it.
   const id = randomUUID();
-  const link = await prisma.$transaction(async (tx) => {
-    const created = await tx.accessLink.create({
-      data: {
-        id,
-        tokenCiphertext: encryptAccessToken(token, id),
-        holderName: input.holderName.trim(),
-        role: input.role,
-        tokenHash: hashAccessToken(token),
-        sites: { create: siteIds.map((siteId) => ({ siteId })) },
-      },
-      include: withSites,
+  try {
+    const link = await prisma.$transaction(async (tx) => {
+      const created = await tx.accessLink.create({
+        data: {
+          id,
+          tokenCiphertext: encryptAccessToken(token, id),
+          role: input.role,
+          ...holder.where,
+          tokenHash: hashAccessToken(token),
+        },
+        include: withSites,
+      });
+      // Neither the hash nor the ciphertext is audited: the history is not a second place to look.
+      await writeAuditLog(tx, {
+        tableName: 'access_links',
+        recordId: created.id,
+        action: 'create',
+        after: { role: created.role, ...holder.where, holderName: holder.name },
+        reason: 'Link de captura creado',
+        userId: context.userId,
+      });
+      return created;
     });
-    // Neither the hash nor the ciphertext is audited: the history is not a second place to look.
-    await writeAuditLog(tx, {
-      tableName: 'access_links',
-      recordId: created.id,
-      action: 'create',
-      after: { holderName: created.holderName, role: created.role, siteIds },
-      reason: 'Link de captura creado',
-      userId: context.userId,
-    });
-    return created;
-  });
-
-  return { link: toView(link), token };
+    return { link: toView(link), token };
+  } catch (error) {
+    // Two creates at once: the partial unique index keeps it to one active link per person.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw alreadyLinked();
+    }
+    throw error;
+  }
 }
 
 export async function deactivateAccessLink(

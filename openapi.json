@@ -1948,6 +1948,9 @@
                           "holderName": {
                             "type": "string"
                           },
+                          "holderId": {
+                            "type": "string"
+                          },
                           "role": {
                             "type": "string",
                             "enum": [
@@ -1992,6 +1995,7 @@
                         "required": [
                           "id",
                           "holderName",
+                          "holderId",
                           "role",
                           "active",
                           "lastUsedAt",
@@ -2013,7 +2017,7 @@
       },
       "post": {
         "summary": "Crear un link de captura",
-        "description": "Sprint 3B. El de un encargado da acceso a una obra; el de un residente, a una o más. Solo obras con captura en celular. En la base quedan el hash del token y el token cifrado, para volver a verlo.",
+        "description": "Sprint 3B. Para una persona de los catálogos: el encargado es un trabajador (cobra raya) y su link da acceso a la obra donde trabaja; el residente, a sus obras. Las obras no se guardan: se leen en cada petición, solo las que tienen captura en celular. Una persona tiene a lo más un link activo. En la base quedan el hash del token y el token cifrado, para volver a verlo.",
         "tags": [
           "check-in"
         ],
@@ -2021,34 +2025,41 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "holderName": {
-                    "type": "string",
-                    "minLength": 2,
-                    "maxLength": 120
-                  },
-                  "role": {
-                    "type": "string",
-                    "enum": [
-                      "foreman",
-                      "supervisor"
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "const": "foreman"
+                      },
+                      "workerId": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "workerId"
                     ]
                   },
-                  "siteIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "format": "uuid"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "const": "supervisor"
+                      },
+                      "supervisorId": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
                     },
-                    "minItems": 1,
-                    "maxItems": 50
+                    "required": [
+                      "role",
+                      "supervisorId"
+                    ]
                   }
-                },
-                "required": [
-                  "holderName",
-                  "role",
-                  "siteIds"
                 ]
               }
             }
@@ -2072,6 +2083,9 @@
                               "type": "string"
                             },
                             "holderName": {
+                              "type": "string"
+                            },
+                            "holderId": {
                               "type": "string"
                             },
                             "role": {
@@ -2118,6 +2132,7 @@
                           "required": [
                             "id",
                             "holderName",
+                            "holderId",
                             "role",
                             "active",
                             "lastUsedAt",
@@ -2144,7 +2159,7 @@
             }
           },
           "400": {
-            "description": "Obras que no aplican",
+            "description": "La persona está dada de baja o no tiene obras con captura",
             "content": {
               "application/json": {
                 "schema": {
@@ -2175,7 +2190,38 @@
             }
           },
           "404": {
-            "description": "No existe alguna obra",
+            "description": "No existe el trabajador o el residente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La persona ya tiene un link activo",
             "content": {
               "application/json": {
                 "schema": {
@@ -2243,6 +2289,9 @@
                         "holderName": {
                           "type": "string"
                         },
+                        "holderId": {
+                          "type": "string"
+                        },
                         "role": {
                           "type": "string",
                           "enum": [
@@ -2287,6 +2336,7 @@
                       "required": [
                         "id",
                         "holderName",
+                        "holderId",
                         "role",
                         "active",
                         "lastUsedAt",
@@ -2485,6 +2535,9 @@
                             "holderName": {
                               "type": "string"
                             },
+                            "holderId": {
+                              "type": "string"
+                            },
                             "role": {
                               "type": "string",
                               "enum": [
@@ -2529,6 +2582,7 @@
                           "required": [
                             "id",
                             "holderName",
+                            "holderId",
                             "role",
                             "active",
                             "lastUsedAt",

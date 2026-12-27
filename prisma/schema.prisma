@@ -121,8 +121,9 @@ model Supervisor {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  sites      Site[]
-  agreements Agreement[]
+  sites       Site[]
+  agreements  Agreement[]
+  accessLinks AccessLink[]
 
   @@index([active])
   @@map("supervisors")
@@ -148,7 +149,6 @@ model Site {
   payItems        PayItem[]
   expenses        Expense[]
   adjustments     Adjustment[]
-  accessLinkSites AccessLinkSite[]
   reviews         SiteWeekReview[]
 
   @@unique([name])
@@ -170,7 +170,8 @@ model Worker {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  payLines PayLine[]
+  payLines    PayLine[]
+  accessLinks AccessLink[]
 
   @@index([active])
   /// Partial search by name (sprint 2). `nameKey` is already accent-free and upper case, so a
@@ -309,10 +310,16 @@ model SiteWeekReview {
 
 // ---------------------------------------------------------------- on-site capture (sprint 3B)
 
+/// A capture link belongs to one person from the catalogs: a foreman is a worker (they are on the
+/// payroll), a supervisor is a residente. Exactly one of the two is set, as the role says, and a
+/// person has at most one active link (both enforced in the migration). The sites it opens are not
+/// stored: they are the foreman's site or the supervisor's sites, read on every request, so a move
+/// or a new assignment carries the link along.
 model AccessLink {
   id              String         @id @default(uuid()) @db.Uuid
-  holderName      String         @map("holder_name")
   role            AccessLinkRole
+  workerId        String?        @map("worker_id") @db.Uuid
+  supervisorId    String?        @map("supervisor_id") @db.Uuid
   /// SHA-256 of the 32 byte token: how a request finds its link.
   tokenHash       String         @unique @map("token_hash")
   /// The token encrypted with ACCESS_LINK_KEY (AES-256-GCM), so Normis can see the link again.
@@ -323,16 +330,17 @@ model AccessLink {
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  sites       AccessLinkSite[]
+  worker      Worker?                @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  supervisor  Supervisor?            @relation(fields: [supervisorId], references: [id], onDelete: Restrict)
   punches     Punch[]
   rateWindows AccessLinkRateWindow[]
 
   @@index([active])
+  @@index([workerId])
+  @@index([supervisorId])
   @@map("access_links")
 }
 
-/// Requests per link per minute (sprint 3B). Kept in Postgres because every serverless instance
-/// has its own memory: a counter there would let each instance allow the full limit.
 model AccessLinkRateWindow {
   accessLinkId String   @map("access_link_id") @db.Uuid
   windowStart  DateTime @map("window_start")
@@ -342,18 +350,6 @@ model AccessLinkRateWindow {
 
   @@id([accessLinkId, windowStart])
   @@map("access_link_rate_windows")
-}
-
-model AccessLinkSite {
-  accessLinkId String @map("access_link_id") @db.Uuid
-  siteId       String @map("site_id") @db.Uuid
-
-  accessLink AccessLink @relation(fields: [accessLinkId], references: [id], onDelete: Cascade)
-  site       Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
-
-  @@id([accessLinkId, siteId])
-  @@index([siteId])
-  @@map("access_link_sites")
 }
 
 model Punch {

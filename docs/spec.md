@@ -107,7 +107,7 @@ publican, no se parchean dentro de Raya; cuando un parche local es inevitable, q
 
 Encargados y residentes registran la asistencia desde su celular, con firma de entrada y de salida, como en la libreta. No se guarda ninguna foto. Si no hay señal, se usa la hoja de papel como respaldo.
 
-1. Normis crea un link por persona: el del encargado da acceso a su obra; el del residente, a todas las suyas.
+1. Normis crea un link por persona, eligiéndola de los catálogos: el encargado cobra raya, así que se elige de los trabajadores de la obra, y su link da acceso a la obra donde trabaja; el residente se elige de Residentes, y su link da acceso a todas sus obras. Las obras de un link no se guardan: salen de la obra del encargado y de las obras asignadas al residente, así que si alguien se mueve o se le asigna otra obra, su link lo sigue. Cada persona tiene a lo más un link activo.
 2. El link abre la captura del día sin contraseña. No muestra sueldos ni otras obras, y Normis puede desactivarlo en cualquier momento.
 3. Al llegar, se elige a la persona, firma en la pantalla y queda la hora de entrada.
 4. Al salir, firma otra vez y queda la hora de salida.
@@ -206,8 +206,7 @@ Tablas en Postgres, definidas en `raya-api/prisma/schema.prisma` y migradas con 
 | `weekly_wages` | id, pay_line_id, amount_cents, effective_week_id, authorized_by, authorized_at, reason | Nunca se edita: se agrega uno nuevo (BR-06) |
 | `weeks` | id, starts_on, cutoff_at, status (`open`, `closed`) | Una fila por semana |
 | `attendance` | id, week_id, pay_line_id, date, site_id, value, overtime_hours, overtime_cents, source (`signature`, `manual`, `paper`) | Única por línea, fecha y obra |
-| `access_links` | id, holder_name, role (`foreman`, `supervisor`), token_hash, token_ciphertext, active, last_used_at | Un link por persona; el token nunca se guarda en claro: su hash sirve para encontrarlo y una copia cifrada con `ACCESS_LINK_KEY` (solo en la API) para volver a verlo |
-| `access_link_sites` | access_link_id, site_id | Qué obras puede capturar cada link |
+| `access_links` | id, role (`foreman`, `supervisor`), worker_id, supervisor_id, token_hash, token_ciphertext, active, last_used_at | Un link por persona: el de encargado apunta a su trabajador y el de residente a su residente, nunca a los dos; a lo más uno activo por persona. Sus obras se calculan: la obra del encargado o las del residente, con captura en celular. El token nunca se guarda en claro: su hash sirve para encontrarlo y una copia cifrada con `ACCESS_LINK_KEY` (solo en la API) para volver a verlo |
 | `punches` | id, pay_line_id, site_id, date, type (`in`, `out`), server_time, signature_path, access_link_id, device | Firmas de entrada y salida (BR-17) |
 | `transfers` | id, pay_line_id, from_site_id, to_site_id, effective_date, reason | Mueve los días siguientes |
 | `pay_items` | id, week_id, pay_line_id, site_id, type, amount_cents, reason, cancelled_at, cancel_reason | BR-10; el monto se guarda positivo y el faltante resta al calcular |
@@ -257,7 +256,7 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `POST /weeks/:id/sites/:siteId/review` | Marca la asistencia de una obra como revisada; deja de contar si algo cambia después | BR-09, BR-16 |
 | `DELETE /weeks/:id/sites/:siteId/review` | Quita la marca; la obra vuelve a pendientes | BR-09, BR-16 |
 | `GET /access-links` | Lista de links con sus obras y su último uso | Sprint 3B |
-| `POST /access-links` | Crea el link de un encargado o residente para ciertas obras | Sprint 3B |
+| `POST /access-links` | Crea el link de un encargado (un trabajador de una obra con captura en celular) o de un residente (del catálogo) | Sprint 3B |
 | `GET /access-links/:id/token` | Vuelve a mostrar un link activo guardado cifrado; los anteriores al cifrado se regeneran | Sprint 3B |
 | `POST /access-links/:id/regenerate` | Da al link una dirección nueva; la anterior deja de funcionar | Sprint 3B, BR-16 |
 | `POST /access-links/:id/deactivate` | Desactiva un link | Sprint 3B |
@@ -380,7 +379,7 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 **Objetivo:** que encargados y residentes registren entrada y salida con firma desde su celular, y que la matriz de Normis se llene sola. Este sprint no está en la cotización de $3,500.
 
 **raya-api**
-- Tablas `access_links`, `access_link_sites` y `punches`, y el campo `signature_capture` en `sites`.
+- Tablas `access_links` y `punches`, y el campo `signature_capture` en `sites`.
 - Tokens de link de 32 bytes aleatorios; en la base solo se guarda su hash. Un middleware valida el token, que esté activo y a qué obras da acceso.
 - Rutas de `/check-in` con límite de peticiones por link.
 - Las firmas llegan como PNG en base64, de 50 KB como máximo, y se guardan en el bucket privado `signatures`.
@@ -399,7 +398,7 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 **Decisiones del sprint** *(supuestos mientras Normis no diga otra cosa)*:
 - El límite de peticiones se guarda en Postgres, no en memoria: en Vercel cada instancia tiene la suya. 60 peticiones por minuto por link.
 - El token no se guarda, así que el link se copia solo al crearlo. Si alguien lo pierde, se desactiva y se crea otro.
-- Un link solo puede dar acceso a obras con captura en celular. El de encargado, a una sola obra; el de residente, a una o más.
+- Un link solo da acceso a obras con captura en celular. El de encargado, a la obra donde trabaja; el de residente, a las suyas. Se calculan en cada petición, no se guardan.
 - Si una persona firma en dos obras el mismo día y el día pasaría de 1 (BR-03), las firmas se guardan, pero el día no se escribe en la asistencia: la celda queda en conflicto para que Normis la resuelva.
 - El sábado firmado vale como cualquier día: 1 con 5 horas o más, ½ con menos (BR-17). Pregunta abierta para Normis.
 - Quien se agrega desde la búsqueda firma en su propia línea de pago; la matriz lo marca como "agregado en obra" para que Normis lo revise. No se guarda aparte: se deduce de que la obra no es la suya ese día (BR-05).

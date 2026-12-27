@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../../db/prisma.js';
 import { AppError } from '../../core/errors.js';
 import { hashAccessToken, looksLikeAccessToken } from '../../core/access-token.js';
+import { holderInclude, linkHolder } from './domain/link-holder.js';
 import { rateWindowStart, REQUESTS_PER_MINUTE, secondsToNextWindow } from './domain/rate-limit.js';
 
 /**
@@ -53,13 +54,7 @@ export async function requireAccessLink(req: Request, res: Response, next: NextF
 
     const link = await prisma.accessLink.findUnique({
       where: { tokenHash: hashAccessToken(token) },
-      include: {
-        sites: {
-          include: {
-            site: { select: { id: true, name: true, active: true, signatureCapture: true } },
-          },
-        },
-      },
+      include: holderInclude,
     });
     if (!link) throw new AppError('invalid_token', 401);
     // Deactivating takes effect on the very next request: nothing about a link is cached.
@@ -75,16 +70,10 @@ export async function requireAccessLink(req: Request, res: Response, next: NextF
       await prisma.accessLink.update({ where: { id: link.id }, data: { lastUsedAt: now } });
     }
 
-    req.accessLink = {
-      id: link.id,
-      holderName: link.holderName,
-      role: link.role,
-      sites: link.sites
-        .map((entry) => entry.site)
-        .filter((site) => site.active && site.signatureCapture)
-        .map((site) => ({ id: site.id, name: site.name }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'es')),
-    };
+    // The sites come from the person's own assignments, read now: a move or a site that stops
+    // capturing on the phone takes effect on this very request.
+    const holder = linkHolder(link);
+    req.accessLink = { id: link.id, holderName: holder.name, role: link.role, sites: holder.sites };
     next();
   } catch (error) {
     next(error);

@@ -8,6 +8,7 @@ const siteRef = z.object({ id: z.string(), name: z.string() });
 export const accessLinkSchema = z.object({
   id: z.string(),
   holderName: z.string(),
+  holderId: z.string().describe('El trabajador (encargado) o el residente al que pertenece el link'),
   role: z.enum(['foreman', 'supervisor']),
   active: z.boolean(),
   lastUsedAt: z.string().nullable(),
@@ -18,11 +19,18 @@ export const accessLinkSchema = z.object({
     .describe('Si se puede volver a ver; los creados antes de guardarse cifrados no'),
 });
 
-export const createAccessLinkSchema = z.object({
-  holderName: z.string().trim().min(2).max(120),
-  role: z.enum(['foreman', 'supervisor']),
-  siteIds: z.array(z.string().uuid()).min(1).max(50),
-});
+// A link is for a person from the catalogs: a foreman is a worker (they are on the payroll), a
+// supervisor a residente. Its sites are theirs, so the request names only the person.
+export const createAccessLinkSchema = z.discriminatedUnion('role', [
+  z.object({
+    role: z.literal('foreman'),
+    workerId: z.string().uuid().describe('El trabajador que es encargado de su obra'),
+  }),
+  z.object({
+    role: z.literal('supervisor'),
+    supervisorId: z.string().uuid().describe('El residente, del catálogo'),
+  }),
+]);
 
 export const createdAccessLinkSchema = z.object({
   link: accessLinkSchema,
