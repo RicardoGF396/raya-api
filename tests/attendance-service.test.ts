@@ -173,24 +173,20 @@ describe('saveAttendance', () => {
 });
 
 describe('openWeek', () => {
-  it('writes the defaults only when it creates the week', async () => {
+  it('opens the week empty, with no day filled in by default (BR-20)', async () => {
     tx.week.createMany.mockResolvedValue({ count: 1 });
     tx.week.findUniqueOrThrow.mockResolvedValue(openWeekRow);
-    tx.site.findMany.mockResolvedValue([{ id: SITE_A }]);
-    tx.payLine.findMany.mockResolvedValue([{ id: LINE, homeSiteId: SITE_A, transfers: [] }]);
-    tx.attendance.createMany.mockImplementation(async ({ data }: { data: unknown[] }) => ({ count: data.length }));
 
     const result = await openWeek('2026-12-23', { userId: 'u' });
 
-    expect(result).toMatchObject({ created: true, defaultDays: 7 });
+    expect(result).toMatchObject({ created: true });
     expect(result.week.startsOn).toBe('2026-12-21'); // Wednesday's week starts on Monday (BR-01)
     expect(tx.week.createMany.mock.calls[0]![0]).toMatchObject({
       data: [{ cutoffAt: CUTOFF }], // BR-07, noon in Mexico
       skipDuplicates: true,
     });
-    const [{ data }] = tx.attendance.createMany.mock.calls[0] as [{ data: Array<{ value: number; source: string }> }];
-    expect(data.map((day) => day.value)).toEqual([1, 1, 1, 1, 1, 0.5, 0]);
-    expect(new Set(data.map((day) => day.source))).toEqual(new Set(['paper']));
+    expect(tx.attendance.createMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).toHaveBeenCalledOnce(); // BR-16
   });
 
   it('changes nothing when the week is already open', async () => {
@@ -199,7 +195,7 @@ describe('openWeek', () => {
 
     const result = await openWeek('2026-12-21', { userId: 'u' });
 
-    expect(result).toMatchObject({ created: false, defaultDays: 0 });
+    expect(result).toMatchObject({ created: false });
     expect(tx.attendance.createMany).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });

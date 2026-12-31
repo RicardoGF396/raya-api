@@ -177,7 +177,7 @@ Cada regla tiene un identificador para citarla en el código y las pruebas. Las 
 | BR-17 | En obras con captura en celular, un día cuenta con firma de entrada y de salida. Si la jornada dura menos de 5 horas, se propone medio día *(supuesto)*. |
 | BR-18 | Un día con entrada y sin salida queda pendiente; Normis lo resuelve antes del cierre. |
 | BR-19 | Si Normis corrige un día firmado, se conserva la firma original y el motivo queda en el historial. |
-| BR-20 | En obras que siguen en papel, la asistencia se captura como hasta ahora, con los valores por omisión del sprint 3. |
+| BR-20 | En obras que siguen en papel, Normis captura cada día a mano. La semana abre vacía: un día sin capturar no cuenta, y no se llena nada por omisión para que nadie confunda un día supuesto con uno capturado. |
 
 ### Ejemplo de referencia para las pruebas
 
@@ -249,7 +249,7 @@ La API es una app de Express bajo `/api/v1`. Todas las rutas exigen sesión, sal
 | `POST /transfers` | Cambia de obra una línea de pago desde una fecha | BR-05 |
 | `POST /weekly-wages` | Registra un sueldo nuevo con su autorización | BR-06 |
 | `GET /weeks?date=` | La semana de una fecha si ya está abierta; leer nunca abre una | BR-01 |
-| `POST /weeks` | Abre la semana de una fecha; si ya existe, la devuelve. En obras de papel crea los días por omisión | BR-01, BR-20 |
+| `POST /weeks` | Abre la semana de una fecha; si ya existe, la devuelve. Abre vacía, sin días por omisión | BR-01, BR-20 |
 | `GET /weeks/:id/attendance?siteId=` | La matriz de una obra: personas, días, extras y los días que pasaron en otra obra | BR-05 |
 | `POST /weeks/:id/attendance` | Guarda cambios de la matriz por lote | BR-03 |
 | `GET /weeks/:id/progress?supervisorId=` | Avance por obra: gente, firmas sin salida, conflictos, sin sueldo y si ya se revisó | BR-03, BR-06, BR-18 |
@@ -359,10 +359,10 @@ El orden importa: el sprint 1 carga datos reales y los siguientes se prueban con
 
 ### Sprint 3: matriz de asistencia (3 h)
 
-**Objetivo:** capturar la semana de una obra en menos de un minuto, marcando solo excepciones.
+**Objetivo:** capturar la semana de una obra en menos de un minuto.
 
 **raya-api**
-- En obras que siguen en papel, al abrir una semana se crean las asistencias por omisión: lunes a viernes en 1, sábado en 0.5 y domingo en 0, en la obra donde está cada línea de pago.
+- Al abrir una semana no se crea ninguna asistencia: en obras de papel Normis captura cada día (BR-20). Si al cerrar una obra con personas no tiene ningún día, el cierre lo avisa.
 - `POST /weeks/:id/attendance` guarda cambios por lote y valida BR-03.
 - Después del corte, todo cambio queda marcado como tardío.
 
