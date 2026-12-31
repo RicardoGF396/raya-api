@@ -307,7 +307,6 @@ describe("Monday's Saturday list (BR-08)", () => {
     openWeek.mockResolvedValue({
       week: { id: NEXT, status: 'open' },
       created: true,
-      defaultDays: 0,
     });
     await confirmSaturday(WEEK, [LINE], { userId: 'normis' });
     expect(openWeek).toHaveBeenCalledWith(

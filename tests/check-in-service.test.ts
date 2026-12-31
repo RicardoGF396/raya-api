@@ -100,7 +100,6 @@ beforeEach(() => {
   openWeek.mockResolvedValue({
     week: { id: 'week-1', status: 'open', cutoffAt: '2026-12-25T18:00:00.000Z' },
     created: false,
-    defaultDays: 0,
   });
 });
 

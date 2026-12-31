@@ -6,7 +6,6 @@ import { mondayOf } from '../imports/domain/week.js';
 import { siteOnDate, weekDates, type TransferRecord } from '../people/domain/site-by-day.js';
 import { payForLine } from '../payroll/domain/payroll.js';
 import { cutoffFor, isLate } from './domain/cutoff.js';
-import { buildDefaultAttendance } from './domain/default-attendance.js';
 import { findDayLimitViolations, type DayEntry } from './domain/day-limit.js';
 import { isDayValue } from './domain/day-values.js';
 import { isOutsideCaptureHours } from '../check-in/domain/punch-day.js';
@@ -14,10 +13,10 @@ import { shareWeekLock } from './week-lock.js';
 
 /**
  * The weekly attendance matrix (sprint 3): opening a week, reading one site's grid, and saving the
- * exceptions Normis marks.
+ * days Normis marks.
  */
 
-/// Opening a week writes one row per person and day on every paper site: a few thousand at most.
+/// A save can carry a whole site's week: one row and one audit entry per person and day.
 const TRANSACTION_TIMEOUT_MS = 60_000;
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
@@ -57,14 +56,11 @@ export interface OpenWeekResult {
   week: WeekView;
   /// False when the week already existed: opening twice changes nothing.
   created: boolean;
-  /// Days written by default on paper sites (BR-20).
-  defaultDays: number;
 }
 
 /**
- * Opens the week a date falls in. The default days are written only when the week is created:
- * opening it again must not put back a day Normis has since marked as an absence, nor invent a
- * Monday and Tuesday for somebody hired on Wednesday.
+ * Opens the week a date falls in. It opens empty on every site (BR-20): a day counts only once
+ * somebody captures it, so a day nobody marked can never pass for one that was.
  */
 export async function openWeek(
   isoDate: string,
@@ -72,69 +68,27 @@ export async function openWeek(
 ): Promise<OpenWeekResult> {
   const weekStart = mondayOf(isoDate);
 
-  return prisma.$transaction(
-    async (tx) => {
-      // ON CONFLICT DO NOTHING: two people opening the same week at once both succeed, and only
-      // the one whose insert landed writes the defaults.
-      const inserted = await tx.week.createMany({
-        data: [{ startsOn: asDate(weekStart), cutoffAt: cutoffFor(weekStart) }],
-        skipDuplicates: true,
-      });
-      const week = await tx.week.findUniqueOrThrow({ where: { startsOn: asDate(weekStart) } });
-      if (inserted.count === 0) return { week: toWeekView(week), created: false, defaultDays: 0 };
+  return prisma.$transaction(async (tx) => {
+    // ON CONFLICT DO NOTHING: two people opening the same week at once both succeed, and only the
+    // one whose insert landed records it in the history.
+    const inserted = await tx.week.createMany({
+      data: [{ startsOn: asDate(weekStart), cutoffAt: cutoffFor(weekStart) }],
+      skipDuplicates: true,
+    });
+    const week = await tx.week.findUniqueOrThrow({ where: { startsOn: asDate(weekStart) } });
+    if (inserted.count === 0) return { week: toWeekView(week), created: false };
 
-      const paperSites = await tx.site.findMany({
-        where: { active: true, signatureCapture: false },
-        select: { id: true },
-      });
-      const payLines = await tx.payLine.findMany({
-        where: { active: true, worker: { active: true } },
-        select: {
-          id: true,
-          homeSiteId: true,
-          transfers: { select: { fromSiteId: true, toSiteId: true, effectiveDate: true } },
-        },
-      });
+    await writeAuditLog(tx, {
+      tableName: 'weeks',
+      recordId: week.id,
+      action: 'create',
+      after: { startsOn: weekStart, cutoffAt: week.cutoffAt.toISOString() },
+      reason: context.reason ?? 'Semana abierta desde la matriz de asistencia',
+      userId: context.userId,
+    });
 
-      const defaults = buildDefaultAttendance(
-        weekStart,
-        payLines.map((payLine) => ({
-          payLineId: payLine.id,
-          currentSiteId: payLine.homeSiteId,
-          transfers: payLine.transfers.map((transfer) => ({
-            fromSiteId: transfer.fromSiteId,
-            toSiteId: transfer.toSiteId,
-            effectiveDate: isoDay(transfer.effectiveDate),
-          })),
-        })),
-        new Set(paperSites.map((site) => site.id)),
-      );
-
-      const written = await tx.attendance.createMany({
-        data: defaults.map((day) => ({
-          weekId: week.id,
-          payLineId: day.payLineId,
-          date: asDate(day.date),
-          siteId: day.siteId,
-          value: day.value,
-          source: 'paper' as const,
-        })),
-        skipDuplicates: true,
-      });
-
-      await writeAuditLog(tx, {
-        tableName: 'weeks',
-        recordId: week.id,
-        action: 'create',
-        after: { startsOn: weekStart, cutoffAt: week.cutoffAt.toISOString(), defaultDays: written.count },
-        reason: context.reason ?? 'Semana abierta desde la matriz de asistencia',
-        userId: context.userId,
-      });
-
-      return { week: toWeekView(week), created: true, defaultDays: written.count };
-    },
-    { timeout: TRANSACTION_TIMEOUT_MS },
-  );
+    return { week: toWeekView(week), created: true };
+  });
 }
 
 // ------------------------------------------------------------------ the matrix

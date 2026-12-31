@@ -20,7 +20,6 @@ export const weekSchema = z.object({
 export const openWeekResponseSchema = z.object({
   week: weekSchema,
   created: z.boolean(),
-  defaultDays: z.number().int(),
 });
 
 // ------------------------------------------------------------------ the matrix
